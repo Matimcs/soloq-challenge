@@ -1300,7 +1300,8 @@ app.post('/api/overlay/ranked-result', wrap(async (req, res) => {
           return res.json({ ok: true, completed: add.map(x => x.nick), matchId: used.id }); }
       }
       return res.json({ ok: true, ignored: 'ya registrada', matchId: used.id }); } } catch {}
-  const u = await q1("SELECT id, nickname FROM users WHERE lower(regexp_replace(riotid, '[[:space:]]', '', 'g')) = $1", [ovNrk(riotid)]);
+  let u = await q1("SELECT id, nickname FROM users WHERE lower(regexp_replace(riotid, '[[:space:]]', '', 'g')) = $1", [ovNrk(riotid)]);
+  if (!u){ const x = await q1("SELECT id, nickname FROM ext_users WHERE lower(regexp_replace(riotid, '[[:space:]]', '', 'g')) = $1", [ovNrk(riotid)]); if (x) u = { id: RK_EXT + x.id, nickname: x.nickname }; }   // externo con overlay
   const mid = u ? RK.byUser.get(u.id) : null, m = mid != null ? RK.matches.get(mid) : null;
   if (!m || (m.status !== 'playing' && m.status !== 'dispute')){ const t = await tgIngest(g, riotid).catch(e => { console.error('tgIngest:', e.message); return null; });
     return res.json({ ok: true, ignored: 'sin sala de Ranked en juego', teamInbox: t }); }
@@ -2812,6 +2813,69 @@ function anCounted(valid){
 const anGamesOf = (by, puuids) => puuids.length === 1 ? (by[puuids[0]] || [])
   : [].concat(...puuids.map(pu => by[pu] || [])).sort((a, b) => b.end - a.end);
 const AN_CACHE = {};
+// ================= BUSCADOR DE RIVALES =================
+// Cualquier jugador que se haya cruzado con la org: partidas en contra (y como aliado), winrate de la org contra él,
+// sus campeones y quién de la org le gana más. Solo org (muestra cuentas y partidas de la org, incluidas smurfs).
+const RIVAL_IDX = { at: 0, list: [] };
+async function rivalIndex(){
+  if (Date.now() - RIVAL_IDX.at < 10 * 60 * 1000 && RIVAL_IDX.list.length) return RIVAL_IDX.list;
+  const rows = await q(`SELECT lower(regexp_replace(r.riotid, '[[:space:]]', '', 'g')) k, max(r.riotid) rid,
+                               count(DISTINCT r.match_id) FILTER (WHERE o.team_id <> r.team_id)::int vs,
+                               count(DISTINCT r.match_id) FILTER (WHERE o.team_id = r.team_id)::int ally
+                          FROM match_participants r
+                          JOIN match_participants o ON o.match_id = r.match_id AND o.is_tournament AND o.puuid <> r.puuid
+                         WHERE NOT r.is_tournament AND coalesce(r.riotid, '') LIKE '%#%' AND coalesce(r.duration, 0) >= 300
+                         GROUP BY 1`);
+  RIVAL_IDX.list = rows.map(r => ({ k: r.k, rid: r.rid, vs: r.vs, ally: r.ally })).sort((a, b) => (b.vs + b.ally) - (a.vs + a.ally));
+  RIVAL_IDX.at = Date.now(); return RIVAL_IDX.list;
+}
+// sugerencias mientras se escribe (por nombre o tag)
+app.get('/api/rival/suggest', orgOnly, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const t = String(req.query.q || '').toLowerCase().replace(/\s+/g, '').slice(0, 40); if (t.length < 2) return res.json([]);
+  const list = await rivalIndex();
+  const starts = [], has = [];
+  for (const r of list){ const name = r.k.split('#')[0]; if (name.startsWith(t) || r.k.startsWith(t)) starts.push(r); else if (r.k.includes(t)) has.push(r); if (starts.length >= 10) break; }
+  res.json(starts.concat(has).slice(0, 10).map(r => ({ rid: r.rid, vs: r.vs, ally: r.ally })));
+}));
+app.get('/api/rival', orgOnly, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const k = String(req.query.rid || '').toLowerCase().replace(/\s+/g, ''); if (!/^.+#.+$/.test(k)) return res.status(400).json({ error: 'Escribe Nombre#TAG' });
+  // nick del dueño de cada cuenta de la org (main, smurf o smurf vinculada)
+  const nick = {}, nr = v => String(v || '').toLowerCase().replace(/\s+/g, '');
+  for (const u of await q("SELECT id, nickname, riotid FROM users")) nick[nr(u.riotid)] = u.nickname;
+  for (const s2 of await q("SELECT s.riotid, u.nickname FROM smurfs s JOIN users u ON u.id = s.user_id")) nick[nr(s2.riotid)] = s2.nickname;
+  try { for (const l of await q("SELECT l.smurf_riotid, coalesce(u.nickname, split_part(l.main_riotid, '#', 1)) nk FROM smurf_links l LEFT JOIN users u ON lower(u.riotid) = lower(l.main_riotid)")) if (!nick[nr(l.smurf_riotid)]) nick[nr(l.smurf_riotid)] = l.nk; } catch {}
+  const rows = await q(`SELECT r.match_id, r.game_end, r.duration, r.riotid r_rid, r.champion r_champ, r.position r_pos, r.win r_win, r.kills r_k, r.deaths r_d, r.assists r_a, r.team_id r_team,
+                               o.riotid o_rid, o.champion o_champ, o.position o_pos, o.kills o_k, o.deaths o_d, o.assists o_a, o.team_id o_team, coalesce(o.voided, false) o_void
+                          FROM match_participants r
+                          JOIN match_participants o ON o.match_id = r.match_id AND o.is_tournament AND o.puuid <> r.puuid
+                         WHERE NOT r.is_tournament AND lower(regexp_replace(r.riotid, '[[:space:]]', '', 'g')) = $1 AND coalesce(r.duration, 0) >= 300
+                         ORDER BY r.game_end DESC`, [k]);
+  if (!rows.length) return res.status(404).json({ error: 'Ese jugador no se ha cruzado con nadie de la org' });
+  const games = new Map();
+  for (const x of rows){
+    let g = games.get(x.match_id);
+    if (!g){ g = { id: x.match_id, end: +x.game_end, dur: x.duration, rival: { champ: x.r_champ, pos: x.r_pos, win: x.r_win, k: x.r_k, d: x.r_d, a: x.r_a }, vs: [], ally: [] }; games.set(x.match_id, g); }
+    (x.o_team === x.r_team ? g.ally : g.vs).push({ nick: nick[nr(x.o_rid)] || String(x.o_rid || '').split('#')[0], rid: x.o_rid, champ: x.o_champ, pos: x.o_pos, k: x.o_k, d: x.o_d, a: x.o_a, voided: x.o_void });
+  }
+  const list = [...games.values()];
+  const vsGames = list.filter(g => g.vs.length), allyGames = list.filter(g => g.ally.length && !g.vs.length);
+  // org contra él: gana la org si él pierde
+  const orgW = vsGames.filter(g => !g.rival.win).length;
+  const champs = {}; vsGames.forEach(g => { const c = champs[g.rival.champ] = champs[g.rival.champ] || { champ: g.rival.champ, n: 0, w: 0 }; c.n++; if (g.rival.win) c.w++; });
+  const byOrg = {}; vsGames.forEach(g => new Set(g.vs.map(p => p.nick)).forEach(n => { const b = byOrg[n] = byOrg[n] || { nick: n, n: 0, w: 0 }; b.n++; if (!g.rival.win) b.w++; }));
+  const kda = vsGames.reduce((a, g) => ({ k: a.k + (g.rival.k || 0), d: a.d + (g.rival.d || 0), a: a.a + (g.rival.a || 0) }), { k: 0, d: 0, a: 0 });
+  const posCnt = {}; list.forEach(g => { if (g.rival.pos) posCnt[g.rival.pos] = (posCnt[g.rival.pos] || 0) + 1; });
+  res.json({ rid: rows[0].r_rid, total: list.length,
+    vs: { games: vsGames.length, orgWins: orgW, orgLosses: vsGames.length - orgW },
+    ally: { games: allyGames.length, wins: allyGames.filter(g => g.rival.win).length },
+    kda: vsGames.length ? { k: +(kda.k / vsGames.length).toFixed(1), d: +(kda.d / vsGames.length).toFixed(1), a: +(kda.a / vsGames.length).toFixed(1) } : null,
+    mainPos: Object.entries(posCnt).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || null,
+    champs: Object.values(champs).sort((a, b) => b.n - a.n).slice(0, 8),
+    byOrg: Object.values(byOrg).sort((a, b) => b.n - a.n),
+    games: list.slice(0, 200) });
+}));
 app.get('/api/analysis', orgOnly, wrap(async (req, res) => {
   res.set('Cache-Control', 'public, max-age=120');
   const raw = String(req.query.n || 'all').toLowerCase(), mode = anMode(req.query.mode);

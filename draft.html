@@ -29,6 +29,8 @@
   .sim button{ background:rgba(255,255,255,.05); border:1px solid var(--line-2); color:var(--text); font-size:11px; font-weight:600; padding:3px 8px; border-radius:6px; cursor:pointer; }
   .sim button.on{ background:#c084fc; color:#000; border-color:#c084fc; }
   .sim:empty{ display:none; }
+  .sim.closed{ background:none; border-color:transparent; padding:0; }
+  .sim button.simtog{ background:none; border:1px dashed rgba(192,132,252,.5); color:#c084fc; }
 
   /* barra superior: equipos, fase y reloj */
   .top{ display:grid; grid-template-columns:1fr minmax(260px,420px) 1fr; align-items:center; gap:16px; }
@@ -313,18 +315,31 @@
   }
   function once(key, html, el){ if (S.sigs[key] === html) return false; S.sigs[key] = html; el.innerHTML = html; return true; }
 
+  // herramientas de admin/prueba: ocultas tras un botón (se recuerda en este navegador)
+  const toolsOpen = () => { try { return localStorage.getItem('sqc_rk_tools') === '1'; } catch (e) { return false; } };
   function renderSim(){
     const sim = S.st && S.st.sim, el = $('sim'), me = S.st && S.st.me, m = S.st && S.st.match;
+    const hasTools = !!sim || !!(me && me.admin && m), open = toolsOpen();
+    el.classList.toggle('closed', hasTools && !open);
+    if (hasTools && !open){
+      const as = sim && sim.as ? sim.bots.find(b => b.uid === sim.as) : null;
+      const html = `<button class="simtog" data-tog="1">🛠 Herramientas de admin${as ? ` · jugando como ${esc(as.nick)}` : ''}</button>`;
+      if (once('sim', html, el)) el.querySelector('[data-tog]').onclick = () => { try { localStorage.setItem('sqc_rk_tools', '1'); } catch (e) {} S.sigs.sim = null; renderSim(); };
+      return;
+    }
+    const hide = hasTools ? `<button class="simtog" data-tog="0" title="Ocultar herramientas">✕ Ocultar</button>` : '';
+    const bindTog = () => { const t = el.querySelector('[data-tog]'); if (t) t.onclick = () => { try { localStorage.setItem('sqc_rk_tools', '0'); } catch (e) {} S.sigs.sim = null; renderSim(); }; };
     if (!sim){
       // admins (sin modo prueba): botón para anular la sala
-      const html = me && me.admin && m ? `<b style="color:var(--red)">ADMIN</b><span>Sala ${m.id}</span><button data-cancel="${m.id}" style="border-color:var(--red);color:var(--red)">Anular sala</button>` : '';
-      if (once('sim', html, el)) el.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (confirm('¿Anular la sala? Se cancela para los 10 y nadie gana ni pierde PL.')) act('admin/resolve', { matchId: +b.dataset.cancel, winner: 'cancel' }); });
+      const html = me && me.admin && m ? `<b style="color:var(--red)">ADMIN</b><span>Sala ${m.id}</span><button data-cancel="${m.id}" style="border-color:var(--red);color:var(--red)">Anular sala</button>${hide}` : '';
+      if (once('sim', html, el)){ el.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (confirm('¿Anular la sala? Se cancela para los 10 y nadie gana ni pierde PL.')) act('admin/resolve', { matchId: +b.dataset.cancel, winner: 'cancel' }); }); bindTog(); }
       return;
     }
     const html = `<b>PRUEBA</b><span>Jugar como</span><button class="${sim.as ? '' : 'on'}" data-as="">Yo</button>` +
       sim.bots.filter(b => b.inMatch).map(b => `<button class="${sim.as === b.uid ? 'on' : ''}" data-as="${b.uid}">${esc(b.nick)}</button>`).join('') +
-      `<span style="margin-left:8px">Atajos</span><button data-sim="side">Bots rojos votan lado</button><button data-sim="draft">Bots banean / eligen</button><button data-sim="clear">Limpiar prueba</button>${m && !m.sim ? `<button data-cancel="${m.id}" style="border-color:var(--red);color:var(--red)">Anular sala</button>` : ''}`;
+      `<span style="margin-left:8px">Atajos</span><button data-sim="side">Bots rojos votan lado</button><button data-sim="draft">Bots banean / eligen</button><button data-sim="clear">Limpiar prueba</button>${m && !m.sim ? `<button data-cancel="${m.id}" style="border-color:var(--red);color:var(--red)">Anular sala</button>` : ''}${hide}`;
     if (once('sim', html, el)){
+      bindTog();
       el.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { S.as = +b.dataset.as || null; S.sel = null; S.chg = null; S.err = ''; S.sigs = {}; S.snd = null; try { sessionStorage.setItem('sqc_rk_as', S.as || ''); } catch (e) {} load(); });
       el.querySelectorAll('[data-sim]').forEach(b => b.onclick = () => act('admin/sim', { action: b.dataset.sim }));
       el.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (confirm('¿Anular la sala? Se cancela para los 10 y nadie gana ni pierde PL.')) act('admin/resolve', { matchId: +b.dataset.cancel, winner: 'cancel' }); });

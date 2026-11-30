@@ -201,6 +201,33 @@
   .empty{ color:var(--muted); font-size:14px; text-align:center; padding:40px 0; }
   .loading{ color:var(--muted); font-size:14px; text-align:center; padding:60px 0; }
   .subh{ font-size:15px; font-weight:700; margin:26px 0 12px; }
+  /* ---- Buscador de rivales ---- */
+  .rv-box{ position:relative; }
+  .rv-box input{ width:100%; background:var(--panel-2); border:1px solid var(--line-2); border-radius:10px; color:var(--text); font-family:inherit; font-size:14px; padding:11px 14px; outline:none; }
+  .rv-box input:focus{ border-color:var(--accent); }
+  .rv-sug{ position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:30; background:var(--panel); border:1px solid var(--line-2); border-radius:10px; overflow:hidden; box-shadow:0 12px 30px rgba(0,0,0,.45); display:none; }
+  .rv-sug.on{ display:block; }
+  .rv-sug button{ display:flex; justify-content:space-between; gap:10px; width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--line); color:var(--text); font-family:inherit; font-size:13px; padding:9px 12px; cursor:pointer; }
+  .rv-sug button:first-child{ border-top:0; }
+  .rv-sug button:hover, .rv-sug button.sel{ background:rgba(233,255,31,.08); }
+  .rv-sug small{ color:var(--muted); font-size:11.5px; white-space:nowrap; }
+  .rv-head{ display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; margin-top:14px; }
+  .rv-head h2{ font-size:22px; } .rv-head a{ color:var(--accent); font-size:12.5px; font-weight:700; }
+  .rv-kpis{ display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin:14px 0; }
+  .rv-kpi{ background:var(--panel-2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .rv-kpi b{ display:block; font-size:22px; } .rv-kpi span{ font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .rv-kpi .good{ color:var(--up, #34d399); } .rv-kpi .bad{ color:var(--down, #fb7185); }
+  .rv-two{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px; }
+  .rv-li{ display:flex; align-items:center; gap:10px; padding:6px 0; border-top:1px solid var(--line); font-size:13px; } .rv-li:first-of-type{ border-top:0; }
+  .rv-li img{ width:28px; height:28px; border-radius:7px; } .rv-li .grow{ flex:1; } .rv-li small{ color:var(--muted); }
+  .rv-g{ display:grid; grid-template-columns:4px 1fr; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:6px; }
+  .rv-g i{ background:var(--muted-2); } .rv-g.w i{ background:var(--up, #34d399); } .rv-g.l i{ background:var(--down, #fb7185); }
+  .rv-g .in{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:8px 12px; font-size:12.5px; }
+  .rv-g .res{ font-weight:800; min-width:92px; } .rv-g.w .res{ color:var(--up, #34d399); } .rv-g.l .res{ color:var(--down, #fb7185); }
+  .rv-g .who{ display:flex; align-items:center; gap:6px; } .rv-g .who img{ width:24px; height:24px; border-radius:6px; }
+  .rv-g .meta{ color:var(--muted); margin-left:auto; white-space:nowrap; } .rv-g .meta a{ color:var(--accent); }
+  .rv-flt{ display:flex; gap:6px; margin:4px 0 10px; }
+  @media (max-width:760px){ .rv-kpis{ grid-template-columns:repeat(2, 1fr); } .rv-two{ grid-template-columns:1fr; } .rv-g .meta{ margin-left:0; } }
   /* ---- Organizador de 5v5 ---- */
   .fvq-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; max-width:960px; align-items:start; }
   .fv-head{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
@@ -569,6 +596,7 @@
       <button class="tab" data-t="rk">RANKED</button>
       <button class="tab" data-t="eq" id="tab-eq" style="display:none" title="Historial de scrims y torneos del equipo">EQUIPO</button>
       <button class="tab" data-t="analisis">ANÁLISIS</button>
+      <button class="tab sqc-org-only" data-t="rv">RIVALES</button>
       <button class="tab" data-t="dle">SOLOQDLE</button>
       <button class="tab" data-t="sb">SUBASTA</button>
       <button class="tab active" data-t="fv">5V5</button>
@@ -584,6 +612,14 @@
     <div class="panel" id="p-sb"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-rk"><div class="loading">Cargando Ranked…</div></div>
     <div class="panel" id="p-analisis"><div class="loading">Cargando…</div></div>
+    <div class="panel" id="p-rv">
+      <div class="card rv-search">
+        <h3>Buscador de rivales</h3>
+        <div class="fv-note" style="margin:4px 0 12px">Busca a cualquier jugador y mira todas las partidas en que alguien de la org se lo cruzó: winrate de la org contra él, sus campeones y quién le gana más.</div>
+        <div class="rv-box"><input type="text" id="rv-q" placeholder="Nombre#TAG — empieza a escribir…" autocomplete="off" spellcheck="false"><div class="rv-sug" id="rv-sug"></div></div>
+      </div>
+      <div id="rv-res"></div>
+    </div>
   </main>
 
 <script src="players.js"></script>
@@ -604,6 +640,7 @@
     document.querySelectorAll('.panel').forEach(x => x.classList.toggle('active', x.id === 'p-' + t));
     if (history.replaceState && !window.RANKED_PAGE) history.replaceState(null, '', '#' + t);
     if (t === 'analisis' && !AN.data) loadAnalysis();
+    if (t === 'rv'){ if (history.replaceState && !window.RANKED_PAGE) history.replaceState(null, '', '#rivales'); setTimeout(() => { const i = $('rv-q'); if (i && !RV.data) i.focus(); }, 50); }
     if (t === 'fv') fvLoad(true);
     if (t === 'rk'){ rkLoad(true); rkBoard(); }
     if (t === 'dle'){ const f = $('dle-frame'); if (!f.src) f.src = 'soloqdle.html'; }
@@ -1124,13 +1161,18 @@
       `<button class="rk-role ${cur === r ? 'on' : ''}" data-role="${r}" title="${RK_ROLE[r]}">${rkRoleIco(r)}<span>${RK_ROLE[r]}</span></button>`).join('') + `</div>`;
   }
   // ---------- modo prueba (solo superadmin): manejar 9 jugadores ficticios ----------
+  // herramientas de prueba: ocultas tras un botón (se recuerda en este navegador, igual que en el draft)
+  const rkToolsOpen = () => { try { return localStorage.getItem('sqc_rk_tools') === '1'; } catch (e) { return false; } };
   function rkSimBar(){
     const sim = RKC.st.sim; if (!sim) return '';
-    return `<div class="rk-sim"><div class="h"><b>MODO PRUEBA</b><span>Solo tú ves esto. Las salas con bots no se guardan ni cambian PL.</span></div>
+    if (!rkToolsOpen()){ const as = sim.as ? sim.bots.find(b => b.uid === sim.as) : null;
+      return `<div style="margin-bottom:14px"><button class="fv-btn sm" data-rktools="1" style="border-style:dashed;color:#c084fc;border-color:rgba(192,132,252,.55)">🛠 Herramientas de prueba${as ? ` · jugando como ${esc(as.nick)}` : ''}</button></div>`; }
+    return `<div class="rk-sim"><div class="h"><b>MODO PRUEBA</b><span>Solo tú ves esto. Las salas con bots no se guardan ni cambian PL.</span><button data-rktools="0" style="margin-left:auto">✕ Ocultar</button></div>
       <div class="r"><span>Jugar como</span><button class="${sim.as ? '' : 'on'}" data-as="">Yo</button>` +
         sim.bots.map(b => `<button class="${sim.as === b.uid ? 'on' : ''}" data-as="${b.uid}" title="${b.inMatch ? 'En sala' : b.inQueue ? 'En cola' : 'Fuera de la cola'}">${esc(b.nick)}${b.inMatch ? ' ●' : b.inQueue ? ' ○' : ''}</button>`).join('') + `</div>
       <div class="r"><span>Atajos</span><button data-sim="fill">Meter los 9 bots a la cola</button><button data-sim="accept">Bots aceptan</button><button data-sim="draft" title="Durante la preparación, la termina">Bots banean / eligen</button><button data-sim="remake">Bots votan remake</button><button data-sim="vote:blue">Bots votan Azul</button><button data-sim="vote:red">Bots votan Rojo</button><button data-sim="kick" title="Los bots se suman a la expulsión que ya tenga algún voto">Bots apoyan expulsión</button><button data-sim="clear">Limpiar prueba</button></div></div>`;
   }
+  function rkToolsBind(box){ box.querySelectorAll('[data-rktools]').forEach(b => b.onclick = () => { try { localStorage.setItem('sqc_rk_tools', b.dataset.rktools); } catch (e) {} rkLoad(true); }); }
   // ---------- tabla de posiciones (podio + tabla) ----------
   const rkWr = b => b.wins + b.losses ? Math.round(b.wins / (b.wins + b.losses) * 100) : 0;
   const rkFormHtml = f => f && f.length ? `<span class="rkx-form sm">${f.slice(0, 8).map(x => `<i class="${x ? 'w' : 'l'}"></i>`).join('')}</span>` : '<span class="rkx-mut">–</span>';
@@ -1330,7 +1372,7 @@
       if (!seen && CUR_TAB === 'rk'){ location.href = 'draft.html'; return; }
       box.innerHTML = rkSimBar() + `<div class="card" style="text-align:center;padding:30px 20px"><h3 style="justify-content:center">¡Tu partida está en el pick y ban!</h3><div class="fv-note" style="margin:6px 0 16px">El draft se juega en su propia pantalla.</div><a class="fv-btn pri" href="draft.html">Ir a la sala de draft →</a></div>`;
       box.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { RKC.as = +b.dataset.as || null; try { sessionStorage.setItem('sqc_rk_as', RKC.as || ''); } catch (e) {} rkLoad(true); });
-      box.querySelectorAll('[data-sim]').forEach(b => b.onclick = () => { const [action, team] = b.dataset.sim.split(':'); rkAct('admin/sim', { action, team }); });
+      box.querySelectorAll('[data-sim]').forEach(b => b.onclick = () => { const [action, team] = b.dataset.sim.split(':'); rkAct('admin/sim', { action, team }); }); rkToolsBind(box);
       return;
     }
     box.innerHTML = rkSimBar() + ((st.match && st.me) ? rkRoomHtml() : rkLobbyHtml());
@@ -1344,7 +1386,7 @@
       if (r1 && r2) rkAct('roles', { role1: r1, role2: r2 }); }));
     box.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { RKC.as = +b.dataset.as || null; RKC.sel = null; RKC.role = null; RKC.q = ''; RKC.err = '';
       try { sessionStorage.setItem('sqc_rk_as', RKC.as || ''); } catch (e) {} rkLoad(true); });
-    box.querySelectorAll('[data-sim]').forEach(b => b.onclick = () => { const [action, team] = b.dataset.sim.split(':'); rkAct('admin/sim', { action, team }); });
+    box.querySelectorAll('[data-sim]').forEach(b => b.onclick = () => { const [action, team] = b.dataset.sim.split(':'); rkAct('admin/sim', { action, team }); }); rkToolsBind(box);
     on('rk-find', () => { SFX.queue(); rkAct('queue'); }); on('rk-cancel', () => { SFX.cancel(); rkAct('dequeue'); });
     on('rk-acc', () => { SFX.accept(); rkAct('accept', { accept: true }); }); on('rk-dec', () => { SFX.cancel(); rkAct('accept', { accept: false }); });
     box.querySelectorAll('[data-sfx]').forEach(b => b.onclick = () => { SFX.toggle(); rkRender(); });
@@ -1775,6 +1817,70 @@
         : `<div class="fv-note">Todavía no hay ventas guardadas.</div>`) + `</div>`;
   }
 
+  // ================= BUSCADOR DE RIVALES =================
+  const RV = { data: null, sug: [], sel: -1, t: null, filter: 'vs' };
+  const RV_POS = { TOP:'Top', JUNGLE:'Jungla', MIDDLE:'Mid', BOTTOM:'ADC', UTILITY:'Support' };
+  const rvPct = (w, n) => n ? Math.round(w / n * 100) : 0;
+  const rvDate = t => new Date(t).toLocaleDateString('es-CL', { day:'2-digit', month:'short', year:'2-digit' });
+  const rvKda = p => `${p.k ?? '–'}/${p.d ?? '–'}/${p.a ?? '–'}`;
+  function rvSugDraw(){
+    const box = $('rv-sug');
+    box.innerHTML = RV.sug.map((r, i) => `<button type="button" data-rid="${esc(r.rid)}" class="${i === RV.sel ? 'sel' : ''}"><span>${esc(r.rid)}</span><small>${r.vs} en contra · ${r.ally} aliado</small></button>`).join('');
+    box.classList.toggle('on', RV.sug.length > 0);
+    box.querySelectorAll('[data-rid]').forEach(b => b.onmousedown = e => { e.preventDefault(); rvOpen(b.dataset.rid); });
+  }
+  async function rvSuggest(){
+    const v = $('rv-q').value.trim(); if (v.length < 2){ RV.sug = []; rvSugDraw(); return; }
+    try { RV.sug = await SQC.api('/rival/suggest?q=' + encodeURIComponent(v)); } catch (e) { RV.sug = []; }
+    if ($('rv-q').value.trim() !== v) return;   // ya escribió otra cosa
+    RV.sel = -1; rvSugDraw();
+  }
+  async function rvOpen(rid){
+    $('rv-q').value = rid; RV.sug = []; rvSugDraw(); $('rv-q').blur();
+    $('rv-res').innerHTML = '<div class="loading" style="padding:24px 0">Buscando partidas…</div>';
+    try { RV.data = await SQC.api('/rival?rid=' + encodeURIComponent(rid)); RV.filter = RV.data.vs.games ? 'vs' : 'all'; rvDraw(); }
+    catch (e) { RV.data = null; $('rv-res').innerHTML = `<div class="card"><div class="fv-note">${esc(e.message)}</div></div>`; }
+  }
+  function rvDraw(){
+    const d = RV.data; if (!d) return;
+    const v = d.vs, wr = rvPct(v.orgWins, v.games);
+    const opgg = 'https://op.gg/lol/summoners/las/' + encodeURIComponent(d.rid.replace('#', '-'));
+    const champ = c => `<img src="${anChamp(c)}" alt="" loading="lazy" title="${esc(c ? fvChampName(c) : '')}">`;
+    const gl = d.games.filter(g => RV.filter === 'all' || (RV.filter === 'vs' ? g.vs.length : !g.vs.length));
+    $('rv-res').innerHTML = `<div class="rv-head"><h2>${esc(d.rid)}</h2>${d.mainPos ? `<span class="fv-note">${RV_POS[d.mainPos] || d.mainPos}</span>` : ''}<a href="${opgg}" target="_blank" rel="noopener">OP.GG ↗</a></div>
+      <div class="rv-kpis">
+        <div class="rv-kpi"><b>${v.games}</b><span>partidas en contra</span></div>
+        <div class="rv-kpi"><b class="${v.games ? (wr >= 50 ? 'good' : 'bad') : ''}">${v.games ? wr + '%' : '–'}</b><span>winrate de la org · ${v.orgWins}V ${v.orgLosses}D</span></div>
+        <div class="rv-kpi"><b>${d.kda ? `${d.kda.k}/${d.kda.d}/${d.kda.a}` : '–'}</b><span>su KDA contra la org</span></div>
+        <div class="rv-kpi"><b>${d.ally.games}</b><span>como aliado · ${d.ally.games ? rvPct(d.ally.wins, d.ally.games) + '% WR' : '–'}</span></div>
+      </div>
+      ${v.games ? `<div class="rv-two">
+        <div class="card"><h3>Sus campeones contra la org</h3>${d.champs.map(c => `<div class="rv-li">${champ(c.champ)}<span class="grow">${esc(fvChampName(c.champ))}</span><small>${c.n} partida${c.n === 1 ? '' : 's'} · ${rvPct(c.w, c.n)}% WR suyo</small></div>`).join('')}</div>
+        <div class="card"><h3>La org contra él</h3>${d.byOrg.map(b => `<div class="rv-li"><span class="grow"><b>${esc(b.nick)}</b></span><small>${b.w}V ${b.n - b.w}D · ${rvPct(b.w, b.n)}%</small></div>`).join('')}</div>
+      </div>` : ''}
+      <div class="card"><h3>Partidas (${gl.length})</h3>
+        <div class="rv-flt"><button class="fv-btn sm ${RV.filter === 'vs' ? 'pri' : ''}" data-rvf="vs">En contra</button><button class="fv-btn sm ${RV.filter === 'ally' ? 'pri' : ''}" data-rvf="ally">Aliado</button><button class="fv-btn sm ${RV.filter === 'all' ? 'pri' : ''}" data-rvf="all">Todas</button></div>
+        ${gl.map(g => { const vs = g.vs.length > 0, orgWin = vs ? !g.rival.win : g.rival.win, mates = vs ? g.vs : g.ally;
+          return `<div class="rv-g ${orgWin ? 'w' : 'l'}"><i></i><div class="in">
+            <span class="res">${vs ? (orgWin ? 'Ganó la org' : 'Perdió la org') : (orgWin ? 'Victoria juntos' : 'Derrota juntos')}</span>
+            <span class="who">${champ(g.rival.champ)}<b>${esc(d.rid.split('#')[0])}</b> ${rvKda(g.rival)}</span>
+            <span style="color:var(--muted)">${vs ? 'vs' : 'con'}</span>
+            ${mates.map(p => `<span class="who">${champ(p.champ)}<b>${esc(p.nick)}</b> ${rvKda(p)}</span>`).join('')}
+            <span class="meta">${rvDate(g.end)} · ${Math.round((g.dur || 0) / 60)} min · <a href="https://www.leagueofgraphs.com/match/las/${String(g.id).split('_')[1]}" target="_blank" rel="noopener">Ver ↗</a></span>
+          </div></div>`; }).join('') || '<div class="fv-note">Sin partidas en este filtro.</div>'}
+      </div>`;
+    document.querySelectorAll('[data-rvf]').forEach(b => b.onclick = () => { RV.filter = b.dataset.rvf; rvDraw(); });
+  }
+  (function(){ const i = $('rv-q'); if (!i) return;
+    i.addEventListener('input', () => { clearTimeout(RV.t); RV.t = setTimeout(rvSuggest, 160); });
+    i.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ if (!RV.sug.length) return; e.preventDefault(); RV.sel = (RV.sel + (e.key === 'ArrowDown' ? 1 : -1) + RV.sug.length) % RV.sug.length; rvSugDraw(); }
+      else if (e.key === 'Enter'){ e.preventDefault(); const r = RV.sug[RV.sel] || RV.sug[0]; if (r) rvOpen(r.rid); else if (/#/.test(i.value)) rvOpen(i.value.trim()); }
+      else if (e.key === 'Escape'){ RV.sug = []; rvSugDraw(); }
+    });
+    i.addEventListener('blur', () => setTimeout(() => { RV.sug = []; rvSugDraw(); }, 120));
+  })();
+
   // SoloQdle embebido: el marco toma el alto de su contenido
   setInterval(() => { if (CUR_TAB !== 'dle' && CUR_TAB !== 'bs' && CUR_TAB !== 'eq') return; const f = $(CUR_TAB + '-frame'); try { const h = f.contentDocument.documentElement.scrollHeight; if (h && Math.abs(f.offsetHeight - h) > 4) f.style.height = h + 'px'; } catch (e) {} }, 400);
   const h0 = (location.hash || '').slice(1);
@@ -1782,7 +1888,7 @@
   if (!window.RANKED_PAGE && (h0 === 'rk' || h0 === 'ranked')) location.replace('ranked.html');
   if (window.RANKED_PAGE){ document.title = 'SoloQ Challenge — Ranked';
     document.querySelectorAll('.nav-pill a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === 'ranked.html')); }
-  if (window.RANKED_PAGE) showTab('rk'); else  showTab(h0 === 'analisis' ? 'analisis' : (h0 === 'soloqdle' || h0 === 'dle') ? 'dle' : (h0 === 'blueshells' || h0 === 'bs') ? 'bs' : (h0 === 'equipo' || h0 === 'eq') ? 'eq' : (h0 === 'links' || h0 === 'ln') ? 'ln' : (h0 === 'sb' || h0 === 'subasta' || SBC.room) ? 'sb' : 'fv');
+  if (window.RANKED_PAGE) showTab('rk'); else  showTab(h0 === 'analisis' ? 'analisis' : (h0 === 'soloqdle' || h0 === 'dle') ? 'dle' : (h0 === 'blueshells' || h0 === 'bs') ? 'bs' : (h0 === 'equipo' || h0 === 'eq') ? 'eq' : (h0 === 'rivales' || h0 === 'rv') ? 'rv' : (h0 === 'links' || h0 === 'ln') ? 'ln' : (h0 === 'sb' || h0 === 'subasta' || SBC.room) ? 'sb' : 'fv');
   // Blue Shells: por ahora solo para la org (si alguien de afuera entra por #blueshells, lo manda al Análisis).
   if (!window.RANKED_PAGE && window.SQC && CUR_TAB === 'bs') SQC.me().then(u => { if (!u || u.external) showTab('analisis'); });
 
