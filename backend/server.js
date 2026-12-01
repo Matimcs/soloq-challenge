@@ -795,7 +795,7 @@ app.get('/api/soloboom/stats', orgOnly, wrap(async (req, res) => {
       if (p.team !== orgTeam){ b.vs++; if (orgWin) b.orgW++; } else { b.with++; if (orgWin) b.withW++; } });
     list.push({ id: g.id, end: g.end, dur: g.dur, orgWin, org, enemies, allies });
   }
-  SB_STATS.data = { players: Object.keys(sbName).length, games: list.length, vs, with: with_,
+  SB_STATS.data = { players: new Set(Object.values(sbName).map(x => x.s || x.n)).size, games: list.length, vs, with: with_,
     byOrg: Object.values(byOrg).sort((a, b) => (b.vw + b.vl + b.ww + b.wl) - (a.vw + a.vl + a.ww + a.wl)),
     bySb: Object.values(bySb).sort((a, b) => (b.vs + b.with) - (a.vs + a.with)).slice(0, 40),
     list: list.slice(0, 300) };
