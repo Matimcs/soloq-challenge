@@ -191,7 +191,8 @@
             <option value="COMPETITIVO">Competitivo</option>
             <option value="GOD">GOD</option>
           </select>
-          <input type="text" id="tg-stream" placeholder="Canal (solo streamers): https://kick.com/canal o https://twitch.tv/canal" style="flex:1 1 260px">
+          <input type="text" id="tg-stream" placeholder="Canal 1 (opcional): https://kick.com/canal o https://twitch.tv/canal" style="flex:1 1 260px">
+          <input type="text" id="tg-stream2" placeholder="Canal 2 (opcional): https://twitch.tv/canal o https://kick.com/canal" style="flex:1 1 260px">
           <button class="btn btn-accent" id="tg-add">Etiquetar</button>
         </div>
         <div class="sub" style="margin:6px 0 0;font-size:12px">Si un <b>Streamer</b> tiene canal y está en vivo, aparece en el recuadro de stream del inicio cuando no hay una transmisión agregada abajo (rota entre los que estén en vivo).</div>
@@ -609,14 +610,14 @@
       let list = []; try { list = await SQC.api('/admin/player-tags'); } catch(e){ return; }
       $('tg-count').textContent = `(${list.length})`;
       $('tg-list').innerHTML = list.length ? list.map(t=>`
-        <div class="item"><div class="info"><div class="t">${escA(t.riotid)} — <b>${TG_LABEL[t.tag]||t.tag}</b></div><div class="s">Etiquetado ${fdate(t.updated_at)}${t.tag === 'STREAMER' ? (t.stream_url ? ` · canal: <a href="${escA(t.stream_url)}" target="_blank" rel="noopener">${escA(t.stream_url.replace(/^https?:\/\/(www\.)?/, ''))}</a>` : ' · <span style="color:#f0b429">sin canal</span>') : ''}</div></div>
-          <div class="acts">${t.tag === 'STREAMER' ? `<button class="btn" data-chan="${escA(t.riotid)}" data-cur="${escA(t.stream_url||'')}">${t.stream_url ? 'Cambiar canal' : 'Poner canal'}</button>` : ''}<button class="btn btn-no" data-rid="${escA(t.riotid)}">Quitar</button></div></div>`).join('')
+        <div class="item"><div class="info"><div class="t">${escA(t.riotid)} — <b>${TG_LABEL[t.tag]||t.tag}</b></div><div class="s">Etiquetado ${fdate(t.updated_at)}${[t.stream_url, t.stream_url2].filter(Boolean).map(u => ` · <a href="${escA(u)}" target="_blank" rel="noopener" style="color:var(--accent)">${escA(u.replace(/^https?:\/\/(www\.)?/, ''))}</a>`).join('') || ' · sin canales'}</div></div>
+          <div class="acts"><button class="btn" data-chan="${escA(t.riotid)}" data-k="stream" data-tag="${escA(t.tag)}" data-cur="${escA(t.stream_url||'')}">${t.stream_url ? 'Canal 1' : '+ Canal 1'}</button><button class="btn" data-chan="${escA(t.riotid)}" data-k="stream2" data-tag="${escA(t.tag)}" data-cur="${escA(t.stream_url2||'')}">${t.stream_url2 ? 'Canal 2' : '+ Canal 2'}</button><button class="btn btn-no" data-rid="${escA(t.riotid)}">Quitar</button></div></div>`).join('')
         : '<div class="empty">Sin jugadores etiquetados.</div>';
       // cambiar / poner / quitar el canal de un streamer (vacío = sin canal)
       $('tg-list').querySelectorAll('button[data-chan]').forEach(b=>b.addEventListener('click',async()=>{
         const v = prompt('Canal de ' + b.dataset.chan + ' (https://kick.com/canal o https://twitch.tv/canal). Déjalo vacío para quitarlo:', b.dataset.cur);
         if (v === null) return;
-        try { await SQC.api('/admin/player-tag',{method:'POST',body:{riotid:b.dataset.chan, tag:'STREAMER', stream:v.trim()}}); toast(v.trim() ? 'Canal guardado' : 'Canal quitado'); renderTags(); }
+        try { await SQC.api('/admin/player-tag',{method:'POST',body:{riotid:b.dataset.chan, tag:b.dataset.tag, [b.dataset.k]:v.trim()}}); toast(v.trim() ? 'Canal guardado' : 'Canal quitado'); renderTags(); }
         catch(e){ toast(e.message); }
       }));
       $('tg-list').querySelectorAll('button[data-rid]').forEach(b=>b.addEventListener('click',async()=>{
@@ -625,10 +626,10 @@
       }));
     }
     $('tg-add').addEventListener('click', async () => {
-      const riotid = $('tg-riotid').value.trim(), tag = $('tg-tag').value, stream = $('tg-stream').value.trim();
+      const riotid = $('tg-riotid').value.trim(), tag = $('tg-tag').value, stream = $('tg-stream').value.trim(), stream2 = $('tg-stream2').value.trim();
       if (!/^.+#.+$/.test(riotid)){ toast('Formato Nombre#TAG'); return; }
-      const body = { riotid, tag }; if (stream) body.stream = stream;
-      try { await SQC.api('/admin/player-tag', {method:'POST', body}); $('tg-riotid').value=''; $('tg-stream').value=''; toast('Etiqueta puesta'); renderTags(); }
+      const body = { riotid, tag }; if (stream) body.stream = stream; if (stream2) body.stream2 = stream2;
+      try { await SQC.api('/admin/player-tag', {method:'POST', body}); $('tg-riotid').value=''; $('tg-stream').value=''; $('tg-stream2').value=''; toast('Etiqueta puesta'); renderTags(); }
       catch(e){ toast(e.message); }
     });
 

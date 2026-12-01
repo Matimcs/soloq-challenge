@@ -657,10 +657,11 @@ app.get('/api/player-tags', wrap(async (req,res) => {
   _tagsCache = { at: Date.now(), data: out };
   res.json(out);
 }));
-// Canales de los streamers etiquetados (Riot ID en minúsculas → URL): el tag "Streamer" lleva a su stream.
+// Canales de los jugadores etiquetados (Riot ID en minúsculas → [URL, URL]): hasta 2 (Kick y/o Twitch), en cualquier etiqueta.
 app.get('/api/streamer-links', wrap(async (req,res) => {
   res.set('Cache-Control', 'public, max-age=120');
-  const out = {}; try { for (const r of await q("SELECT riotid, stream_url FROM player_tags WHERE tag='STREAMER' AND coalesce(stream_url,'')<>''")) out[r.riotid.toLowerCase()] = r.stream_url; } catch {}
+  const out = {}; try { for (const r of await q("SELECT riotid, stream_url, stream_url2 FROM player_tags WHERE coalesce(stream_url,'')<>'' OR coalesce(stream_url2,'')<>''")){
+    const l = [r.stream_url, r.stream_url2].filter(Boolean); if (l.length) out[r.riotid.toLowerCase()] = l; } } catch {}
   res.json(out);
 }));
 app.post('/api/admin/player-tag', auth, requireAdmin, wrap(async (req,res) => {
@@ -669,17 +670,19 @@ app.post('/api/admin/player-tag', auth, requireAdmin, wrap(async (req,res) => {
   const tag = ((req.body && req.body.tag) || '').trim().toUpperCase();
   if (!tag){ await q('DELETE FROM player_tags WHERE lower(riotid)=lower($1)', [riotid]); invalidateTags(); return res.json({ ok:true, cleared:true }); }
   if (!PLAYER_TAGS.has(tag)) return res.status(400).json({ error:'Etiqueta inválida' });
-  // canal de stream (opcional): sin el campo se conserva; vacío lo borra
-  const stream = req.body && req.body.stream !== undefined ? String(req.body.stream || '').trim() : undefined;
-  if (stream && !/^https?:\/\/(www\.)?(twitch\.tv|kick\.com)\/[A-Za-z0-9_]+\/?$/i.test(stream)) return res.status(400).json({ error:'Canal inválido: usa https://twitch.tv/canal o https://kick.com/canal' });
-  await q(`INSERT INTO player_tags (riotid, tag, stream_url, updated_at) VALUES ($1,$2,$3,now())
-           ON CONFLICT (riotid) DO UPDATE SET tag=EXCLUDED.tag, stream_url=CASE WHEN $4 THEN EXCLUDED.stream_url ELSE player_tags.stream_url END, updated_at=now()`,
-    [riotid, tag, stream || null, stream !== undefined]);
+  // canales (opcionales, hasta 2): sin el campo se conserva; vacío lo borra
+  const chan = k => req.body && req.body[k] !== undefined ? String(req.body[k] || '').trim() : undefined;
+  const stream = chan('stream'), stream2 = chan('stream2');
+  for (const s of [stream, stream2]) if (s && !/^https?:\/\/(www\.)?(twitch\.tv|kick\.com)\/[A-Za-z0-9_]+\/?$/i.test(s)) return res.status(400).json({ error:'Canal inválido: usa https://twitch.tv/canal o https://kick.com/canal' });
+  await q(`INSERT INTO player_tags (riotid, tag, stream_url, stream_url2, updated_at) VALUES ($1,$2,$3,$5,now())
+           ON CONFLICT (riotid) DO UPDATE SET tag=EXCLUDED.tag, stream_url=CASE WHEN $4 THEN EXCLUDED.stream_url ELSE player_tags.stream_url END,
+             stream_url2=CASE WHEN $6 THEN EXCLUDED.stream_url2 ELSE player_tags.stream_url2 END, updated_at=now()`,
+    [riotid, tag, stream || null, stream !== undefined, stream2 || null, stream2 !== undefined]);
   invalidateTags(); STREAM_LIVE.at = 0;
   res.json({ ok:true, riotid, tag });
 }));
 app.get('/api/admin/player-tags', auth, requireAdmin, wrap(async (req,res) =>
-  res.json(await q('SELECT riotid, tag, stream_url, updated_at FROM player_tags ORDER BY updated_at DESC'))));
+  res.json(await q('SELECT riotid, tag, stream_url, stream_url2, updated_at FROM player_tags ORDER BY updated_at DESC'))));
 // Streamers etiquetados que están EN VIVO ahora (Twitch vía decapi.me, Kick vía su API pública). Cache 2 min.
 // El inicio rota entre ellos cuando el admin no puso ningún stream.
 const STREAM_LIVE = { at: 0, data: [] };
@@ -805,9 +808,10 @@ app.get('/api/streams/live', wrap(async (req, res) => {
   res.set('Cache-Control', 'public, max-age=60');
   if (Date.now() - STREAM_LIVE.at > 120000){
     STREAM_LIVE.at = Date.now();
-    let rows = []; try { rows = await q("SELECT riotid, stream_url FROM player_tags WHERE tag='STREAMER' AND coalesce(stream_url,'')<>''"); } catch {}
+    let rows = []; try { rows = await q("SELECT riotid, stream_url, stream_url2 FROM player_tags WHERE coalesce(stream_url,'')<>'' OR coalesce(stream_url2,'')<>''"); } catch {}
     const out = [];
-    await Promise.all(rows.map(async r => { const live = await streamIsLive(r.stream_url); if (live) out.push({ riotid: r.riotid, nick: r.riotid.split('#')[0].replace(/^(kick|twitch)\s+/i, ''), url: r.stream_url, ...live }); }));
+    await Promise.all(rows.map(async r => { for (const url of [r.stream_url, r.stream_url2].filter(Boolean)){ const live = await streamIsLive(url);
+      if (live){ out.push({ riotid: r.riotid, nick: r.riotid.split('#')[0].replace(/^(kick|twitch)\s+/i, ''), url, ...live }); break; } } }));
     STREAM_LIVE.data = out.sort((a, b) => (b.viewers || 0) - (a.viewers || 0));
     // Caedrel: si está transmitiendo, va primero y el inicio lo muestra antes que cualquier otro stream.
     const cae = await streamIsLive(PRIORITY_STREAM.url);

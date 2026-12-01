@@ -290,6 +290,7 @@ async function init(){
     );
     -- Canal del streamer (Twitch / Kick): si no hay stream del admin, el inicio rota entre los que estén en vivo.
     ALTER TABLE player_tags ADD COLUMN IF NOT EXISTS stream_url TEXT;
+    ALTER TABLE player_tags ADD COLUMN IF NOT EXISTS stream_url2 TEXT;   -- segundo canal (p. ej. Kick y Twitch)
     -- Jugadores del torneo SoloBoom (aurea.gg/soloboom): cuenta del torneo (#SB6) y sus cuentas de Riot vinculadas,
     -- con sus canales. Si alguien de la org se los cruza, el overlay y Live Games los marcan (y su stream si está en vivo).
     CREATE TABLE IF NOT EXISTS soloboom_players (

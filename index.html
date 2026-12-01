@@ -970,7 +970,7 @@ function sbHtml(rid){
     + (p.t ? platHtml('twitch', 'https://www.twitch.tv/' + p.t, !!(live && live.platform === 'twitch')) : '');
 }
 // Streamers etiquetados (ranking y Live Games): quién está en vivo, con la misma consulta que ya usa el inicio
-let STREAM_LIVE_RIDS = new Set();
+let STREAM_LIVE_RIDS = new Set(), STREAM_LIVE_URLS = new Set();
 // Sesión en las fichas: el servidor solo entrega el nombre real a los admins.
 const authHdr = () => { try { const t = window.SQC && SQC.token && SQC.token(); return t ? { Authorization: 'Bearer ' + t } : {}; } catch (e) { return {}; } };
 const PTAG_LABEL = { PRO:'PRO', STREAMER:'Streamer', COMPETITIVO:'Competitivo', GOD:'GOD' };
@@ -992,11 +992,10 @@ function ptagOf(rid){
 // Badge de etiqueta (PRO / Streamer / …). Un "Streamer" con canal es un link a su stream.
 function ptagHtml(rid, cls){
   const pg = ptagOf(rid); if (!pg) return '';
-  const label = PTAG_LABEL[pg] || pg, link = pg === 'STREAMER' ? (PLINKS[(rid||'').toLowerCase()] || PLINKS[nrid(rid)]) : null;
-  const plat = link && /kick\.com/i.test(link) ? 'kick' : link && /twitch\.tv/i.test(link) ? 'twitch' : null;
-  if (link && plat) return `<span class="${cls} ${pg.toLowerCase()}">${label}</span>` + platHtml(plat, link, STREAM_LIVE_RIDS.has((rid||'').toLowerCase()) || STREAM_LIVE_RIDS.has(nrid(rid)));
-  return link ? `<a class="${cls} ${pg.toLowerCase()} ptag-link" href="${escAttr(link)}" target="_blank" rel="noopener" title="Ver su stream" onclick="event.stopPropagation()">${label} ↗</a>`
-              : `<span class="${cls} ${pg.toLowerCase()}">${label}</span>`;
+  const label = PTAG_LABEL[pg] || pg, links = [].concat(PLINKS[(rid||'').toLowerCase()] || PLINKS[nrid(rid)] || []);
+  // logo de cada canal (hasta 2): gris offline, a color si ese canal está en vivo
+  const plats = links.map(u => { const p = /kick\.com/i.test(u) ? 'kick' : /twitch\.tv/i.test(u) ? 'twitch' : null; return p ? platHtml(p, u, STREAM_LIVE_URLS.has(u.toLowerCase())) : ''; }).join('');
+  return `<span class="${cls} ${pg.toLowerCase()}">${label}</span>` + plats;
 }
 // Tag del equipo de torneo para equipos de la universidad ajenos a la org (ej. "420" de Los 420).
 function uniTag(rid){ const t = tourneyOf(rid); if (!t) return '';
@@ -1492,8 +1491,8 @@ async function loadStreams(){
   try{
     // Caedrel en vivo: tiene prioridad sobre todo y parte reproduciéndose solo (sin sonido).
     let pri = null; try { const lr = await fetch('/api/streams/live'); if (lr.ok){ const ll = await lr.json(); pri = ll.find(s => s.priority) || null;
-      const set = new Set(ll.filter(s => s.riotid).map(s => String(s.riotid).toLowerCase()));
-      if ([...set].sort().join('|') !== [...STREAM_LIVE_RIDS].sort().join('|')){ STREAM_LIVE_RIDS = set; render(); renderLive(); } } } catch {}
+      const set = new Set(ll.filter(s => s.riotid).map(s => String(s.riotid).toLowerCase())), urls = new Set(ll.filter(s => s.riotid && s.url).map(s => String(s.url).toLowerCase()));
+      if ([...urls].sort().join('|') !== [...STREAM_LIVE_URLS].sort().join('|')){ STREAM_LIVE_RIDS = set; STREAM_LIVE_URLS = urls; render(); renderLive(); } } } catch {}
     if (pri){
       if (_streamSig === 'pri|' + pri.url) return;
       _streamSig = 'pri|' + pri.url; _liveRot = { list: [], i: 0, at: 0 };
