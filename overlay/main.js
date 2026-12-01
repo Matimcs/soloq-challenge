@@ -622,10 +622,13 @@ async function notifyGameEnd(g){
   } catch (e) { dlog('notifyGameEnd: ' + (e && e.message)); }
   lastReportAt = 0;   // manda el rango nuevo en el próximo poll (sin esperar el minuto)
 }
+let lastReportedInGame = null;
 async function reportToBackend(riotid, solo, inGame){
   if (!riotid) return;
-  if (Date.now() - lastReportAt < 60000) return;
+  const changed = !!inGame !== lastReportedInGame;   // entró o salió de partida: se avisa al tiro (sin esperar el minuto)
+  if (!changed && Date.now() - lastReportAt < 60000) return;
   lastReportAt = Date.now();
+  if (changed){ dlog(`reporte al servidor: ${riotid} ${inGame ? 'EN PARTIDA' : 'fuera de partida'}`); lastReportedInGame = !!inGame; }
   // Solo mandamos "entry" si tenemos rango completo (para no ensuciar el ranking).
   let entry = null;
   if (solo && solo.tier && Number.isFinite(solo.wins) && Number.isFinite(solo.losses)){

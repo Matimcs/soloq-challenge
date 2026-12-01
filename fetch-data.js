@@ -711,7 +711,8 @@ function rankText(entry) {
       else { entry = await getSoloEntry(puuid); await sleep(110); }
 
       let raw;
-      if (rep && rep.inGame === false) { raw = null; }                     // el overlay dice que NO está en partida
+      // el overlay dice que NO está en partida: se le cree 2 de cada 3 ciclos (si se equivoca o quedó atrasado, igual se revisa a Riot)
+      if (rep && rep.inGame === false && Math.random() < 0.67) { raw = null; }
       else if (idle && Math.random() < 0.67) { raw = null; }               // inactiva: se revisa ~1 de cada 3 ciclos
       else { raw = await getSpectator(puuid); await sleep(110); }
 
