@@ -737,7 +737,7 @@ app.get('/api/soloboom/live', wrap(async (req, res) => {
   const out = {}; await Promise.all([...ks].map(async k => { const l = await sbLiveOf(map[k]); if (l) out[k] = l; }));
   SB_LIVE_GAMES = { at: Date.now(), data: out }; res.json(out);
 }));
-// Importar jugadores de SoloBoom (solo admin). aurea.gg bloquea las consultas que no vienen de un navegador, así que la
+// Importar jugadores de SoloBoom (solo admin). Solo se guarda la cuenta creada para el torneo (p.sb, #SB6), no sus cuentas personales. aurea.gg bloquea las consultas que no vienen de un navegador, así que la
 // lista se arma en el navegador (en aurea.gg/soloboom) y se manda aquí como texto: { token, server, rows:[{ name, slug, sb,
 // riot:[...], kick, twitch }] }. Reemplaza a los jugadores de ese servidor.
 app.post('/api/admin/soloboom/import', express.text({ type: '*/*', limit: '2mb' }), wrap(async (req, res) => {
@@ -750,7 +750,7 @@ app.post('/api/admin/soloboom/import', express.text({ type: '*/*', limit: '2mb' 
   const key = r => String(r || '').toLowerCase().replace(/\s+/g, ''), cl = v => v ? String(v).trim().slice(0, 60) : null;
   await q('DELETE FROM soloboom_players WHERE server=$1', [server]);
   let n = 0;
-  for (const p of rows){ const rids = [...new Set([p.sb, ...(Array.isArray(p.riot) ? p.riot : [])].filter(r => /^.+#.+$/.test(String(r || '').trim())))];
+  for (const p of rows){ const rids = [...new Set([p.sb].filter(r => /^.+#.+$/.test(String(r || '').trim())))];
     for (const rid of rids){
       await q(`INSERT INTO soloboom_players (rid_key, riotid, name, slug, kick, twitch, server, sb_account, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now())
                ON CONFLICT (rid_key) DO UPDATE SET riotid=$2, name=$3, slug=$4, kick=$5, twitch=$6, server=$7, sb_account=$8, updated_at=now()`,
