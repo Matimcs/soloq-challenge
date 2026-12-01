@@ -319,6 +319,17 @@
   .lg-tag{ color:var(--muted-2); font-weight:400; font-size:11px; }
   .lg-team{ margin-left:6px; font-size:9.5px; font-weight:800; color:#000; background:var(--gold); border-radius:5px; padding:1px 6px; vertical-align:middle; }
   .lg-team.ours{ background:var(--accent); }
+  /* SoloBoom: insignia (lleva a su perfil) + ícono de Twitch/Kick solo si está transmitiendo */
+  .lg-sb{ margin-left:5px; font-size:9px; font-weight:800; border-radius:5px; padding:1px 6px; vertical-align:middle; color:#fff; background:linear-gradient(90deg,#ff5a1f,#ff2d6f); text-decoration:none; }
+  .lg-sb:hover{ filter:brightness(1.15); }
+  .plat{ display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; margin-left:4px; vertical-align:middle; border-radius:4px; background:rgba(255,255,255,.08); color:rgba(255,255,255,.38); text-decoration:none; }
+  .plat svg{ width:11px; height:11px; } .plat:hover{ color:rgba(255,255,255,.7); }
+  .plat.on.kick{ background:#53fc18; color:#000; } .plat.on.twitch{ background:#9146ff; color:#fff; }
+  .plat.on{ box-shadow:0 0 0 2px rgba(255,45,45,.55); }
+  .lg-live{ display:inline-flex; align-items:center; gap:3px; margin-left:5px; vertical-align:middle; font-size:9px; font-weight:800; border-radius:5px; padding:1px 6px 1px 4px; text-decoration:none; color:#000; }
+  .lg-live svg{ width:11px; height:11px; } .lg-live.kick{ background:#53fc18; } .lg-live.twitch{ background:#9146ff; color:#fff; }
+  .lg-live::before{ content:''; width:5px; height:5px; border-radius:50%; background:#ff2d2d; animation:lgblink 1.2s infinite; }
+  @keyframes lgblink{ 50%{ opacity:.25; } }
   .lg-ptag{ margin-left:5px; font-size:9px; font-weight:800; border-radius:5px; padding:1px 6px; vertical-align:middle; }
   .lg-ptag.pro{ color:#000; background:#e9ff1f; }
   .lg-ptag.streamer{ color:#fff; background:#9146ff; }
@@ -941,6 +952,25 @@ async function loadTeams(fresh){
 }
 // Etiquetas de torneo (Riot ID -> {tag,team}) y de jugador (PRO/Streamer/Competitivo).
 let TOURNEY_MAP = {}, PTAGS = {}, PLINKS = {};
+let SB_MAP = {}, SB_LIVE = {};   // SoloBoom: Riot ID → { n, s, k, t } · en vivo ahora (solo los que están en partida con la org)
+const SB_ICON = {
+  kick: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M2.87 1.5h6.85v4.57H12V3.78h2.28V1.5h6.85v6.85h-2.28v2.28h-2.28v2.74h2.28v2.28h2.28v6.85h-6.85v-2.28H12v-2.28H9.72v4.56H2.87z"/></svg>',
+  twitch: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M4.3 2 3 5.4v13.9h4.7V22h2.6l2.7-2.7h3.9l5.3-5.3V2zm16 11.1-3 3h-4.7l-2.6 2.6v-2.6h-4V3.8h14.3zm-2.9-6v5.4h-1.8V7.1zm-4.8 0v5.4h-1.8V7.1z"/></svg>' };
+// Logo de Kick/Twitch que lleva al canal: gris si está offline, a color si está transmitiendo.
+function platHtml(platform, url, live){
+  const nm = platform === 'kick' ? 'Kick' : 'Twitch';
+  return `<a class="plat ${platform}${live ? ' on' : ''}" href="${escAttr(url)}" target="_blank" rel="noopener" title="${live ? '🔴 En vivo en ' + nm : nm + ' (offline)'}" onclick="event.stopPropagation()">${SB_ICON[platform]}</a>`;
+}
+function sbHtml(rid){
+  const k = String(rid || '').toLowerCase().replace(/\s+/g, ''), p = SB_MAP[k]; if (!p) return '';
+  const prof = p.s ? 'https://aurea.gg/profile/' + encodeURIComponent(p.s) : 'https://aurea.gg/soloboom';
+  const live = SB_LIVE[k];
+  return `<a class="lg-sb" href="${escAttr(prof)}" target="_blank" rel="noopener" title="${escAttr(p.n)} · jugador de SoloBoom" onclick="event.stopPropagation()">SoloBoom</a>`
+    + (p.k ? platHtml('kick', 'https://kick.com/' + p.k, !!(live && live.platform === 'kick')) : '')
+    + (p.t ? platHtml('twitch', 'https://www.twitch.tv/' + p.t, !!(live && live.platform === 'twitch')) : '');
+}
+// Streamers etiquetados (ranking y Live Games): quién está en vivo, con la misma consulta que ya usa el inicio
+let STREAM_LIVE_RIDS = new Set();
 // Sesión en las fichas: el servidor solo entrega el nombre real a los admins.
 const authHdr = () => { try { const t = window.SQC && SQC.token && SQC.token(); return t ? { Authorization: 'Bearer ' + t } : {}; } catch (e) { return {}; } };
 const PTAG_LABEL = { PRO:'PRO', STREAMER:'Streamer', COMPETITIVO:'Competitivo', GOD:'GOD' };
@@ -963,6 +993,8 @@ function ptagOf(rid){
 function ptagHtml(rid, cls){
   const pg = ptagOf(rid); if (!pg) return '';
   const label = PTAG_LABEL[pg] || pg, link = pg === 'STREAMER' ? (PLINKS[(rid||'').toLowerCase()] || PLINKS[nrid(rid)]) : null;
+  const plat = link && /kick\.com/i.test(link) ? 'kick' : link && /twitch\.tv/i.test(link) ? 'twitch' : null;
+  if (link && plat) return `<span class="${cls} ${pg.toLowerCase()}">${label}</span>` + platHtml(plat, link, STREAM_LIVE_RIDS.has((rid||'').toLowerCase()) || STREAM_LIVE_RIDS.has(nrid(rid)));
   return link ? `<a class="${cls} ${pg.toLowerCase()} ptag-link" href="${escAttr(link)}" target="_blank" rel="noopener" title="Ver su stream" onclick="event.stopPropagation()">${label} ↗</a>`
               : `<span class="${cls} ${pg.toLowerCase()}">${label}</span>`;
 }
@@ -976,6 +1008,7 @@ async function loadTourneyTags(){
   try { const r = await fetch('/api/tourney-players'); if (r.ok) TOURNEY_MAP = await r.json(); } catch {}
   try { const r = await fetch('/api/player-tags');    if (r.ok) PTAGS       = await r.json(); } catch {}
   try { const r = await fetch('/api/streamer-links'); if (r.ok) PLINKS      = await r.json(); } catch {}
+  try { const r = await fetch('/api/soloboom');       if (r.ok) SB_MAP      = await r.json(); } catch {}
   render(); renderLive();
 }
 function avaSrc(rid, nm){ return AVA_BY_RID[nrid(rid)] || AVA_BY_NAME[(nm||'').toLowerCase()] || null; }
@@ -1328,7 +1361,7 @@ function playerRow(p){
     <div class="lg-row ${p.tracked?'tracked':''}">
       <div class="lg-champ">${champ}${spells}${rune}</div>
       <div class="lg-info">
-        <div class="lg-name">${p.name}${tag}${teamBadge}${ptagBadge}</div>
+        <div class="lg-name">${p.name}${tag}${teamBadge}${ptagBadge}${sbHtml(rid)}</div>
         <div class="lg-rank"><span class="tdot" style="background:${color}"></span>${p.rankLabel}</div>
       </div>
       ${pos}
@@ -1458,7 +1491,9 @@ async function loadLiveStreamers(){
 async function loadStreams(){
   try{
     // Caedrel en vivo: tiene prioridad sobre todo y parte reproduciéndose solo (sin sonido).
-    let pri = null; try { const lr = await fetch('/api/streams/live'); if (lr.ok) pri = (await lr.json()).find(s => s.priority) || null; } catch {}
+    let pri = null; try { const lr = await fetch('/api/streams/live'); if (lr.ok){ const ll = await lr.json(); pri = ll.find(s => s.priority) || null;
+      const set = new Set(ll.filter(s => s.riotid).map(s => String(s.riotid).toLowerCase()));
+      if ([...set].sort().join('|') !== [...STREAM_LIVE_RIDS].sort().join('|')){ STREAM_LIVE_RIDS = set; render(); renderLive(); } } } catch {}
     if (pri){
       if (_streamSig === 'pri|' + pri.url) return;
       _streamSig = 'pri|' + pri.url; _liveRot = { list: [], i: 0, at: 0 };
@@ -2149,6 +2184,9 @@ if (location.protocol.startsWith('http')){
       const ig = new Set((d.inGame || []).map(x => (x.rid || '').toLowerCase())); let ch = false;
       PLAYERS.forEach(p => { const v = ig.has((p.rid || '').toLowerCase()); if (!!p.inGame !== v){ p.inGame = v; ch = true; } }); if (ch){ counts(); render(); }
       renderLive(); if (window.SQC && SQC.navBadges) SQC.navBadges({ liveGames: LIVE_GAMES, encounters: d.encounters || [] });
+      // ¿hay alguien de SoloBoom en estas partidas? → se pregunta si está transmitiendo (el servidor revisa solo a esos)
+      const sbIn = LIVE_GAMES.some(g => [...(g.blue || []), ...(g.red || [])].some(p => SB_MAP[String(p.rid || ((p.name || '') + '#' + (p.tag || ''))).toLowerCase().replace(/\s+/g, '')]));
+      if (sbIn){ try { const r2 = await fetch('/api/soloboom/live', { cache:'no-store' }); if (r2.ok){ SB_LIVE = await r2.json(); renderLive(); } } catch (e) {} } else SB_LIVE = {};
     } catch (e) {}
   };
   pull(); pullLive();        // inmediato al cargar (no espera 30s) → live games frescos de una

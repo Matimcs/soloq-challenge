@@ -87,6 +87,9 @@ let shownMsgIds  = new Set(Array.isArray(settings.shownMsgIds)  ? settings.shown
 let rosterCache = { players: [] };
 let tourneyMap = {};   // ridLower -> { tag, team } de jugadores inscritos en torneos
 let playerTags = {};   // ridLower -> 'PRO' | 'STREAMER' | 'COMPETITIVO'
+let sbPlayers = {};    // SoloBoom: Riot ID sin espacios -> { n, s, k, t }
+const sbK = s => (s || '').toLowerCase().replace(/\s+/g, '');
+const sbLive = { gid: null, at: 0, data: {} };   // quién de SoloBoom de esta partida está transmitiendo (se revisa cada 2 min)
 // Normaliza un Riot ID para cruzarlo con lo que reporta el juego: minúsculas y SIN espacios
 // alrededor del '#' (muchos rids del Excel vienen "Nombre #tag" y en partida son "Nombre#tag").
 const normRid = s => (s || '').trim().toLowerCase().replace(/\s*#\s*/g, '#');
@@ -95,6 +98,7 @@ async function refreshRoster(){
   try { const r = await fetch(`${BACKEND}/players.json`); if (r.ok) rosterCache = await r.json(); } catch {}   // URL estable → cacheable en Cloudflare
   try { const r = await fetch(`${BACKEND}/api/tourney-players`); if (r.ok) tourneyMap = rekey(await r.json()); } catch {}
   try { const r = await fetch(`${BACKEND}/api/player-tags`);    if (r.ok) playerTags = rekey(await r.json()); } catch {}
+  try { const r = await fetch(`${BACKEND}/api/soloboom`);       if (r.ok) sbPlayers = await r.json(); } catch {}
 }
 const TAG_LABEL = { PRO:'PRO', STREAMER:'Streamer', COMPETITIVO:'Competitivo', GOD:'GOD' };
 function loadRoster(){ return rosterCache; }
@@ -822,9 +826,18 @@ async function poll(){
               .filter(p => { const r = ridOf(p); return r && r !== meId && tourneyMap[r] && rosterNick[r] === undefined; })
               .map(p => ({ name: (p.riotId || p.summonerName || '').split('#')[0], tag: tourneyMap[ridOf(p)].tag, team: tourneyMap[ridOf(p)].team, ally: myTeam != null && p.team === myTeam }));
             // Jugadores ETIQUETADOS (PRO / Streamer / Competitivo), sea del challenge o no.
+            // + jugadores del torneo SoloBoom (y si están transmitiendo, en qué plataforma)
+            const sbIn = all.filter(p => { const r = ridOf(p); return r && r !== meId && sbPlayers[sbK(r)]; });
+            const gidNow = String((gsession && gsession.gameData && gsession.gameData.gameId) || '');
+            if (sbIn.length && (sbLive.gid !== gidNow || Date.now() - sbLive.at > 120000)){
+              sbLive.gid = gidNow; sbLive.at = Date.now();
+              fetch(`${BACKEND}/api/soloboom/live?rids=` + encodeURIComponent(sbIn.map(p => ridOf(p)).join(','))).then(r => r.ok ? r.json() : {}).then(j => { sbLive.data = j || {}; }).catch(() => {});
+            }
             payload.taggedInGame = all
-              .filter(p => { const r = ridOf(p); return r && r !== meId && playerTags[r]; })
-              .map(p => ({ name: (p.riotId || p.summonerName || '').split('#')[0], tag: TAG_LABEL[playerTags[ridOf(p)]] || playerTags[ridOf(p)], ally: myTeam != null && p.team === myTeam }));
+              .filter(p => { const r = ridOf(p); return r && r !== meId && (playerTags[r] || sbPlayers[sbK(r)]); })
+              .map(p => { const r = ridOf(p), sb = sbPlayers[sbK(r)], live = sb && sbLive.gid === gidNow ? sbLive.data[sbK(r)] : null;
+                const tag = sb ? 'SoloBoom' + (live ? (live.platform === 'kick' ? ' · 🟢 en vivo en Kick' : ' · 🟣 en vivo en Twitch') : '') : (TAG_LABEL[playerTags[r]] || playerTags[r]);
+                return { name: (sb && sb.n) || (p.riotId || p.summonerName || '').split('#')[0], tag, ally: myTeam != null && p.team === myTeam }; });
           }
         } catch {}
       }

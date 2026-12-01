@@ -699,6 +699,108 @@ async function streamIsLive(url){
     return { platform: 'kick', channel: ch, viewers: j.livestream.viewer_count || null, title: j.livestream.session_title || null };
   } catch { return null; } finally { clearTimeout(t); }
 }
+// ================= SOLOBOOM =================
+// Mapa público: Riot ID (minúsculas, sin espacios) → { n: nombre, s: slug, k: kick, t: twitch }.
+const SB = { at: 0, map: {} }, SB_LIVE_CH = new Map();   // canal → { at, live }
+const sbKey = r => String(r || '').toLowerCase().replace(/\s+/g, '');
+async function sbMap(){
+  if (Date.now() - SB.at < 10 * 60 * 1000) return SB.map;
+  const m = {}; try { for (const r of await q('SELECT rid_key, name, slug, kick, twitch FROM soloboom_players')) m[r.rid_key] = { n: r.name, s: r.slug, k: r.kick || null, t: r.twitch || null }; } catch {}
+  SB.map = m; SB.at = Date.now(); return m;
+}
+app.get('/api/soloboom', wrap(async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json(await sbMap()); }));
+// ¿Está transmitiendo? (Kick primero, luego Twitch). Caché de 2 min por canal.
+async function sbLiveOf(p){
+  for (const [plat, ch] of [['kick', p.k], ['twitch', p.t]]){ if (!ch) continue;
+    const url = plat === 'kick' ? 'https://kick.com/' + ch : 'https://www.twitch.tv/' + ch, key = plat + ':' + ch.toLowerCase();
+    let c = SB_LIVE_CH.get(key);
+    if (!c || Date.now() - c.at > 120000){ c = { at: Date.now(), live: !!(await streamIsLive(url)) }; SB_LIVE_CH.set(key, c); }
+    if (c.live) return { platform: plat, url };
+  }
+  return null;
+}
+// Streams en vivo de jugadores SoloBoom, SOLO de los que están ahora en una partida con alguien de la org.
+// Sin ?rids: los de Live Games. Con ?rids=a#x,b#y (overlay, máx. 10): esos, si son de SoloBoom.
+let SB_LIVE_GAMES = { at: 0, data: {} };
+app.get('/api/soloboom/live', wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const map = await sbMap();
+  if (req.query.rids){
+    const ks = String(req.query.rids).split(',').map(sbKey).filter(k => map[k]).slice(0, 10), out = {};
+    await Promise.all(ks.map(async k => { const l = await sbLiveOf(map[k]); if (l) out[k] = l; }));
+    return res.json(out);
+  }
+  if (Date.now() - SB_LIVE_GAMES.at < 60000) return res.json(SB_LIVE_GAMES.data);
+  const ks = new Set();
+  for (const g of ((liveData && liveData.liveGames) || [])) for (const p of [...(g.blue || []), ...(g.red || [])]){
+    const k = sbKey(p.rid || ((p.name || '') + '#' + (p.tag || ''))); if (map[k]) ks.add(k); }
+  const out = {}; await Promise.all([...ks].map(async k => { const l = await sbLiveOf(map[k]); if (l) out[k] = l; }));
+  SB_LIVE_GAMES = { at: Date.now(), data: out }; res.json(out);
+}));
+// Importar jugadores de SoloBoom (solo admin). aurea.gg bloquea las consultas que no vienen de un navegador, así que la
+// lista se arma en el navegador (en aurea.gg/soloboom) y se manda aquí como texto: { token, server, rows:[{ name, slug, sb,
+// riot:[...], kick, twitch }] }. Reemplaza a los jugadores de ese servidor.
+app.post('/api/admin/soloboom/import', express.text({ type: '*/*', limit: '2mb' }), wrap(async (req, res) => {
+  res.set('Access-Control-Allow-Origin', 'https://aurea.gg');
+  let b; try { b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch { return res.status(400).json({ error: 'JSON inválido' }); }
+  let uid = null; try { uid = jwt.verify(String(b.token || ''), JWT_SECRET).uid; } catch {}
+  const u = uid ? await q1('SELECT is_admin FROM users WHERE id=$1', [uid]) : null; if (!u || !u.is_admin) return res.status(403).json({ error: 'Solo admin' });
+  const server = String(b.server || 'LAS').toUpperCase().slice(0, 5), rows = Array.isArray(b.rows) ? b.rows.slice(0, 1000) : [];
+  if (!rows.length) return res.status(400).json({ error: 'Sin filas' });
+  const key = r => String(r || '').toLowerCase().replace(/\s+/g, ''), cl = v => v ? String(v).trim().slice(0, 60) : null;
+  await q('DELETE FROM soloboom_players WHERE server=$1', [server]);
+  let n = 0;
+  for (const p of rows){ const rids = [...new Set([p.sb, ...(Array.isArray(p.riot) ? p.riot : [])].filter(r => /^.+#.+$/.test(String(r || '').trim())))];
+    for (const rid of rids){
+      await q(`INSERT INTO soloboom_players (rid_key, riotid, name, slug, kick, twitch, server, sb_account, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now())
+               ON CONFLICT (rid_key) DO UPDATE SET riotid=$2, name=$3, slug=$4, kick=$5, twitch=$6, server=$7, sb_account=$8, updated_at=now()`,
+        [key(rid), String(rid).trim().slice(0, 60), cl(p.name) || String(rid).split('#')[0], cl(p.slug), cl(p.kick), cl(p.twitch), server, key(rid) === key(p.sb)]); n++; } }
+  SB.at = 0; SB_STATS.at = 0;
+  res.json({ ok: true, players: rows.length, accounts: n });
+}));
+// Estadísticas de la org con y contra jugadores de SoloBoom (pestaña de Estadísticas). Solo org. Caché 5 min.
+const SB_STATS = { at: 0, data: null };
+app.get('/api/soloboom/stats', orgOnly, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  if (SB_STATS.data && Date.now() - SB_STATS.at < 300000) return res.json(SB_STATS.data);
+  const nr = v => String(v || '').toLowerCase().replace(/\s+/g, ''), nick = {};
+  for (const u of await q("SELECT nickname, riotid FROM users")) nick[nr(u.riotid)] = u.nickname;
+  for (const x of await q("SELECT s.riotid, u.nickname FROM smurfs s JOIN users u ON u.id = s.user_id")) nick[nr(x.riotid)] = x.nickname;
+  try { for (const l of await q("SELECT l.smurf_riotid, coalesce(u.nickname, split_part(l.main_riotid, '#', 1)) nk FROM smurf_links l LEFT JOIN users u ON lower(u.riotid) = lower(l.main_riotid)")) if (!nick[nr(l.smurf_riotid)]) nick[nr(l.smurf_riotid)] = l.nk; } catch {}
+  const sbName = {}; for (const r of await q('SELECT rid_key, name, slug FROM soloboom_players')) sbName[r.rid_key] = { n: r.name, s: r.slug };
+  const rows = await q(`SELECT o.match_id, o.game_end, o.duration, o.riotid o_rid, o.champion o_champ, o.kills o_k, o.deaths o_d, o.assists o_a, o.team_id o_team, o.win o_win,
+                               s.riotid s_rid, s.champion s_champ, s.kills s_k, s.deaths s_d, s.assists s_a, s.team_id s_team
+                          FROM match_participants o
+                          JOIN match_participants s ON s.match_id = o.match_id AND NOT s.is_tournament
+                          JOIN soloboom_players sb ON sb.rid_key = lower(regexp_replace(s.riotid, '[[:space:]]', '', 'g'))
+                         WHERE o.is_tournament AND NOT coalesce(o.voided, false) AND coalesce(o.duration, 0) >= 300
+                         ORDER BY o.game_end DESC`);
+  // una partida: jugadores de la org (por lado) y de SoloBoom; resultado desde la org
+  const games = new Map();
+  for (const x of rows){
+    let g = games.get(x.match_id);
+    if (!g){ g = { id: x.match_id, end: +x.game_end, dur: x.duration, org: new Map(), sb: new Map() }; games.set(x.match_id, g); }
+    g.org.set(nr(x.o_rid), { nick: nick[nr(x.o_rid)] || String(x.o_rid || '').split('#')[0], champ: x.o_champ, k: x.o_k, d: x.o_d, a: x.o_a, team: x.o_team, win: x.o_win });
+    const sk = nr(x.s_rid); g.sb.set(sk, { name: (sbName[sk] || {}).n || String(x.s_rid || '').split('#')[0], slug: (sbName[sk] || {}).s || null, rid: x.s_rid, champ: x.s_champ, k: x.s_k, d: x.s_d, a: x.s_a, team: x.s_team });
+  }
+  const vs = { w: 0, l: 0 }, with_ = { w: 0, l: 0 }, byOrg = {}, bySb = {}, list = [];
+  for (const g of games.values()){
+    const org = [...g.org.values()], sb = [...g.sb.values()], orgTeam = org[0].team, orgWin = !!org[0].win;
+    const enemies = sb.filter(p => p.team !== orgTeam), allies = sb.filter(p => p.team === orgTeam);
+    if (enemies.length){ orgWin ? vs.w++ : vs.l++; }
+    if (allies.length){ orgWin ? with_.w++ : with_.l++; }
+    new Set(org.map(p => p.nick)).forEach(n => { const b = byOrg[n] = byOrg[n] || { nick: n, vw: 0, vl: 0, ww: 0, wl: 0 };
+      if (enemies.length){ orgWin ? b.vw++ : b.vl++; } if (allies.length){ orgWin ? b.ww++ : b.wl++; } });
+    sb.forEach(p => { const b = bySb[p.rid] = bySb[p.rid] || { name: p.name, slug: p.slug, rid: p.rid, vs: 0, orgW: 0, with: 0, withW: 0 };
+      if (p.team !== orgTeam){ b.vs++; if (orgWin) b.orgW++; } else { b.with++; if (orgWin) b.withW++; } });
+    list.push({ id: g.id, end: g.end, dur: g.dur, orgWin, org, enemies, allies });
+  }
+  SB_STATS.data = { players: Object.keys(sbName).length, games: list.length, vs, with: with_,
+    byOrg: Object.values(byOrg).sort((a, b) => (b.vw + b.vl + b.ww + b.wl) - (a.vw + a.vl + a.ww + a.wl)),
+    bySb: Object.values(bySb).sort((a, b) => (b.vs + b.with) - (a.vs + a.with)).slice(0, 40),
+    list: list.slice(0, 300) };
+  SB_STATS.at = Date.now(); res.json(SB_STATS.data);
+}));
 app.get('/api/streams/live', wrap(async (req, res) => {
   res.set('Cache-Control', 'public, max-age=60');
   if (Date.now() - STREAM_LIVE.at > 120000){

@@ -290,6 +290,19 @@ async function init(){
     );
     -- Canal del streamer (Twitch / Kick): si no hay stream del admin, el inicio rota entre los que estén en vivo.
     ALTER TABLE player_tags ADD COLUMN IF NOT EXISTS stream_url TEXT;
+    -- Jugadores del torneo SoloBoom (aurea.gg/soloboom): cuenta del torneo (#SB6) y sus cuentas de Riot vinculadas,
+    -- con sus canales. Si alguien de la org se los cruza, el overlay y Live Games los marcan (y su stream si está en vivo).
+    CREATE TABLE IF NOT EXISTS soloboom_players (
+      rid_key    TEXT PRIMARY KEY,        -- Riot ID en minúsculas y sin espacios
+      riotid     TEXT NOT NULL,
+      name       TEXT NOT NULL,           -- nombre público en SoloBoom
+      slug       TEXT,                    -- perfil: aurea.gg/profile/<slug>
+      kick       TEXT,
+      twitch     TEXT,
+      server     TEXT,
+      sb_account BOOLEAN DEFAULT false,   -- true = la cuenta creada para el torneo (#SB6)
+      updated_at TIMESTAMPTZ DEFAULT now()
+    );
 
     -- Transmisiones en vivo (streams) que el admin agrega a mano para verlas embebidas en la web.
     CREATE TABLE IF NOT EXISTS streams (
