@@ -163,7 +163,7 @@
   .sb-two{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
   .sb-tag{ font-size:9.5px; font-weight:800; color:#fff; background:linear-gradient(90deg,#ff5a1f,#ff2d6f); border-radius:5px; padding:1px 6px; }
   .sb-g{ display:grid; grid-template-columns:4px 1fr; background:var(--panel); border:1px solid var(--line); border-radius:11px; overflow:hidden; margin-bottom:6px; }
-  .sb-g > i{ background:#fb7185; } .sb-g.w > i{ background:#34d399; }
+  .sb-g > i{ background:#fb7185; } .sb-g.w > i{ background:#34d399; } .sb-g.mit > i{ background:rgba(255,255,255,.28); } .sb-g.mit .res{ color:var(--muted); }
   .sb-g .in{ display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; padding:9px 12px; font-size:12.5px; }
   .sb-g .res{ font-weight:800; min-width:70px; color:#fb7185; } .sb-g.w .res{ color:#34d399; }
   .sb-g .side{ display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; }
@@ -704,8 +704,8 @@
       </div>
       <div class="card"><h3>HISTORIAL (${gl.length})</h3>
         <div class="sb-flt"><button class="${SBF === 'all' ? 'on' : ''}" data-sbf="all">Todas</button><button class="${SBF === 'vs' ? 'on' : ''}" data-sbf="vs">Contra</button><button class="${SBF === 'with' ? 'on' : ''}" data-sbf="with">Con</button></div>
-        ${gl.map(g => `<div class="sb-g ${g.orgWin ? 'w' : ''}"><i></i><div class="in">
-          <span class="res">${g.orgWin ? 'Victoria' : 'Derrota'}</span>
+        ${gl.map(g => `<div class="sb-g ${g.orgWin ? 'w' : g.mitig ? 'mit' : ''}"><i></i><div class="in">
+          <span class="res" ${g.mitig ? 'title="0 LP (compañero AFK o partida terminada por conducta disruptiva): no cuenta como derrota"' : ''}>${g.orgWin ? 'Victoria' : g.mitig ? 'Derrota mitigada' : 'Derrota'}</span>
           ${side('Org', g.org, false)}${side('Con', g.allies, true)}${side('Contra', g.enemies, true)}
           <span class="meta">${fdate(g.end)} · ${Math.round((g.dur || 0) / 60)} min · <a href="https://www.leagueofgraphs.com/match/las/${String(g.id).split('_')[1]}" target="_blank" rel="noopener">Ver ↗</a></span>
         </div></div>`).join('') || '<div class="empty">Sin partidas en este filtro.</div>'}

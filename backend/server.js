@@ -771,7 +771,7 @@ app.get('/api/soloboom/stats', orgOnly, wrap(async (req, res) => {
   for (const x of await q("SELECT s.riotid, u.nickname FROM smurfs s JOIN users u ON u.id = s.user_id")) nick[nr(x.riotid)] = x.nickname;
   try { for (const l of await q("SELECT l.smurf_riotid, coalesce(u.nickname, split_part(l.main_riotid, '#', 1)) nk FROM smurf_links l LEFT JOIN users u ON lower(u.riotid) = lower(l.main_riotid)")) if (!nick[nr(l.smurf_riotid)]) nick[nr(l.smurf_riotid)] = l.nk; } catch {}
   const sbName = {}; for (const r of await q('SELECT rid_key, name, slug FROM soloboom_players')) sbName[r.rid_key] = { n: r.name, s: r.slug };
-  const rows = await q(`SELECT o.match_id, o.game_end, o.duration, o.riotid o_rid, o.champion o_champ, o.kills o_k, o.deaths o_d, o.assists o_a, o.team_id o_team, o.win o_win,
+  const rows = await q(`SELECT o.match_id, o.game_end, o.duration, o.riotid o_rid, o.champion o_champ, o.kills o_k, o.deaths o_d, o.assists o_a, o.team_id o_team, o.win o_win, coalesce(o.no_lp, false) o_nolp,
                                s.riotid s_rid, s.champion s_champ, s.kills s_k, s.deaths s_d, s.assists s_a, s.team_id s_team
                           FROM match_participants o
                           JOIN match_participants s ON s.match_id = o.match_id AND NOT s.is_tournament
@@ -782,7 +782,8 @@ app.get('/api/soloboom/stats', orgOnly, wrap(async (req, res) => {
   const games = new Map();
   for (const x of rows){
     let g = games.get(x.match_id);
-    if (!g){ g = { id: x.match_id, end: +x.game_end, dur: x.duration, org: new Map(), sb: new Map() }; games.set(x.match_id, g); }
+    if (!g){ g = { id: x.match_id, end: +x.game_end, dur: x.duration, org: new Map(), sb: new Map(), mitig: false }; games.set(x.match_id, g); }
+    if (x.o_nolp && !x.o_win) g.mitig = true;   // derrota mitigada (0 LP): se muestra, pero no cuenta
     g.org.set(nr(x.o_rid), { nick: nick[nr(x.o_rid)] || String(x.o_rid || '').split('#')[0], champ: x.o_champ, k: x.o_k, d: x.o_d, a: x.o_a, team: x.o_team, win: x.o_win });
     const sk = nr(x.s_rid); g.sb.set(sk, { name: (sbName[sk] || {}).n || String(x.s_rid || '').split('#')[0], slug: (sbName[sk] || {}).s || null, rid: x.s_rid, champ: x.s_champ, k: x.s_k, d: x.s_d, a: x.s_a, team: x.s_team });
   }
@@ -790,6 +791,7 @@ app.get('/api/soloboom/stats', orgOnly, wrap(async (req, res) => {
   for (const g of games.values()){
     const org = [...g.org.values()], sb = [...g.sb.values()], orgTeam = org[0].team, orgWin = !!org[0].win;
     const enemies = sb.filter(p => p.team !== orgTeam), allies = sb.filter(p => p.team === orgTeam);
+    if (g.mitig){ list.push({ id: g.id, end: g.end, dur: g.dur, orgWin: false, mitig: true, org, enemies, allies }); continue; }
     if (enemies.length){ orgWin ? vs.w++ : vs.l++; }
     if (allies.length){ orgWin ? with_.w++ : with_.l++; }
     new Set(org.map(p => p.nick)).forEach(n => { const b = byOrg[n] = byOrg[n] || { nick: n, vw: 0, vl: 0, ww: 0, wl: 0 };
