@@ -2974,6 +2974,30 @@ app.post('/api/tierlist', auth, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Galería de tier lists publicadas (solo org)
+const TLPUB_HITS = new Map();
+const tlClean = b => { const data = {}, used = new Set(); for (const t of TIERS) data[t] = (Array.isArray((b || {})[t]) ? b[t] : []).map(x => String(x).toLowerCase().slice(0, 60)).filter(x => /#/.test(x) && !used.has(x) && used.add(x)).slice(0, 200); return { data, n: used.size }; };
+app.get('/api/tierlist/published', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const rows = await q('SELECT p.id, p.title, p.data, p.anonymous, p.created_at, p.user_id, u.nickname FROM tierlists_pub p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 100');
+  res.json({ admin: !!req.user.is_admin, list: rows.map(r => ({ id: r.id, title: r.title, data: r.data, at: r.created_at, author: r.anonymous ? null : (r.nickname || null), mine: r.user_id === req.user.id })) });
+}));
+app.post('/api/tierlist/publish', auth, wrap(async (req, res) => {
+  const title = String((req.body && req.body.title) || '').trim().slice(0, 80) || 'Tier list';
+  const { data, n } = tlClean(req.body && req.body.tiers); if (n < 2) return res.status(400).json({ error: 'Pon al menos 2 jugadores en los tiers antes de publicar' });
+  const now = Date.now(), hits = (TLPUB_HITS.get(req.user.id) || []).filter(t => now - t < 30 * 60 * 1000);
+  if (hits.length >= 3) return res.status(429).json({ error: 'Máximo 3 tier lists publicadas cada 30 minutos' });
+  hits.push(now); TLPUB_HITS.set(req.user.id, hits);
+  const r = await q1('INSERT INTO tierlists_pub (user_id, title, data, anonymous) VALUES ($1,$2,$3::jsonb,$4) RETURNING id', [req.user.id, title, JSON.stringify(data), !!(req.body && req.body.anonymous)]);
+  res.json({ ok: true, id: r.id });
+}));
+app.post('/api/tierlist/published/:id/delete', auth, wrap(async (req, res) => {
+  const id = Number(req.params.id), r = await q1('SELECT user_id FROM tierlists_pub WHERE id=$1', [id]);
+  if (!r) return res.status(404).json({ error: 'No existe' });
+  if (!req.user.is_admin && r.user_id !== req.user.id) return res.status(403).json({ error: 'No puedes borrar esta' });
+  await q('DELETE FROM tierlists_pub WHERE id=$1', [id]); res.json({ ok: true });
+}));
+
 // ================= BUSCADOR DE RIVALES =================
 // Cualquier jugador que se haya cruzado con la org: partidas en contra (y como aliado), winrate de la org contra él,
 // sus campeones y quién de la org le gana más. Solo org (muestra cuentas y partidas de la org, incluidas smurfs).

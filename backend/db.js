@@ -306,6 +306,15 @@ async function init(){
       data       JSONB NOT NULL,
       updated_at TIMESTAMPTZ DEFAULT now()
     );
+    -- Tier lists publicadas (galería): con autor o anónimas (user_id se guarda para borrar la propia; si es anónima no se muestra).
+    CREATE TABLE IF NOT EXISTS tierlists_pub (
+      id         SERIAL PRIMARY KEY,
+      user_id    INTEGER,
+      title      TEXT NOT NULL,
+      data       JSONB NOT NULL,
+      anonymous  BOOLEAN DEFAULT false,
+      created_at TIMESTAMPTZ DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS soloboom_players (
       rid_key    TEXT PRIMARY KEY,        -- Riot ID en minúsculas y sin espacios
       riotid     TEXT NOT NULL,

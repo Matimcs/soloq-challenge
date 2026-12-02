@@ -216,6 +216,17 @@
   .tl-pool{ border:1px dashed var(--line-2); border-radius:12px; padding:8px; min-height:80px; display:flex; flex-wrap:wrap; gap:6px; }
   .tl-pool.over{ border-color:var(--accent); }
   .tl-avg{ font-size:10px; color:var(--muted); }
+  .tl-pubform{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--panel-2); border:1px solid var(--line-2); border-radius:10px; padding:10px; margin-bottom:12px; }
+  .tl-pubform input[type=text]{ flex:1 1 220px; background:var(--panel); border:1px solid var(--line-2); border-radius:8px; color:var(--text); font-family:inherit; font-size:13px; padding:8px 10px; outline:none; }
+  .tl-pubform label{ font-size:12.5px; display:flex; gap:6px; align-items:center; cursor:pointer; }
+  .tl-pub{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .tl-pub .h{ display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:8px; } .tl-pub .h b{ font-size:15px; } .tl-pub .h span{ font-size:12px; color:var(--muted); }
+  .tl-pub .h button{ margin-left:auto; background:none; border:0; color:var(--muted); cursor:pointer; font-family:inherit; font-size:12px; } .tl-pub .h button:hover{ color:#fb7185; }
+  .tl-mini{ display:grid; grid-template-columns:34px 1fr; border-radius:8px; overflow:hidden; margin-bottom:3px; background:var(--panel-2); min-height:38px; }
+  .tl-mini .l{ display:grid; place-items:center; font-weight:900; color:#111; }
+  .tl-mini .z{ display:flex; flex-wrap:wrap; gap:3px; padding:3px; align-items:center; }
+  .tl-mini .z img, .tl-mini .z .i{ width:30px; height:30px; border-radius:7px; object-fit:cover; }
+  .tl-mini .z .i{ display:grid; place-items:center; font-size:10px; font-weight:800; background:var(--panel); color:var(--muted); }
   /* ---- Confesiones ---- */
   .cf-box textarea{ width:100%; min-height:90px; resize:vertical; background:var(--panel-2); border:1px solid var(--line-2); border-radius:10px; color:var(--text); font-family:inherit; font-size:14px; padding:10px 12px; outline:none; }
   .cf-box textarea:focus{ border-color:var(--accent); }
@@ -1847,7 +1858,7 @@
   }
 
   // ================= TIER LIST =================
-  const TL = { players: null, tiers: null, view: 'mine', community: null, voters: 0, sel: null, dirty: false };
+  const TL = { players: null, tiers: null, view: 'mine', community: null, voters: 0, sel: null, dirty: false, pub: null, pubForm: false };
   const TL_T = ['S', 'A', 'B', 'C', 'D'], TL_COL = { S:'#ff7f7f', A:'#ffbf7f', B:'#ffdf7f', C:'#bfff7f', D:'#7fbfff' };
   const tlLogged = () => !!(window.SQC && SQC.token && SQC.token());
   async function tlLoad(force){
@@ -1866,10 +1877,16 @@
   }
   function tlDraw(){
     const byKey = {}; TL.players.forEach(p => byKey[p.key] = p);
-    const bar = `<div class="tl-bar"><button class="fv-btn sm ${TL.view === 'mine' ? 'pri' : ''}" data-tlv="mine">Mi tier list</button><button class="fv-btn sm ${TL.view === 'com' ? 'pri' : ''}" data-tlv="com">Comunidad (${TL.voters})</button><span class="sp"></span>`
-      + (TL.view === 'mine' ? `<button class="fv-btn sm" id="tl-reset">Reiniciar</button><button class="fv-btn sm pri" id="tl-save" ${TL.dirty ? '' : 'disabled'}>${TL.dirty ? 'Guardar' : 'Guardada'}</button>` : '') + '</div>';
+    const bar = `<div class="tl-bar"><button class="fv-btn sm ${TL.view === 'mine' ? 'pri' : ''}" data-tlv="mine">Mi tier list</button><button class="fv-btn sm ${TL.view === 'com' ? 'pri' : ''}" data-tlv="com">Comunidad (${TL.voters})</button><button class="fv-btn sm ${TL.view === 'pub' ? 'pri' : ''}" data-tlv="pub">Publicadas${TL.pub ? ` (${TL.pub.list.length})` : ''}</button><span class="sp"></span>`
+      + (TL.view === 'mine' ? `<button class="fv-btn sm" id="tl-reset">Reiniciar</button><button class="fv-btn sm" id="tl-pubopen">Publicar…</button><button class="fv-btn sm pri" id="tl-save" ${TL.dirty ? '' : 'disabled'}>${TL.dirty ? 'Guardar' : 'Guardada'}</button>` : '') + '</div>'
+      + (TL.view === 'mine' && TL.pubForm ? `<div class="tl-pubform"><input type="text" id="tl-title" maxlength="80" placeholder="Título (ej: Tier list de supports)"><label><input type="checkbox" id="tl-anon"> Publicar anónima</label><button class="fv-btn sm pri" id="tl-pub">Publicar</button><button class="fv-btn sm" id="tl-pubcancel">Cancelar</button></div>` : '');
     let rows, pool = '';
-    if (TL.view === 'com'){
+    if (TL.view === 'pub'){
+      const mini = d => TL_T.map(t => `<div class="tl-mini"><div class="l" style="background:${TL_COL[t]}">${t}</div><div class="z">${((d || {})[t] || []).map(k => { const p = byKey[k]; if (!p) return '';
+        return p.avatar ? `<img src="${esc(p.avatar)}" alt="" title="${esc(p.nick)}">` : `<span class="i" title="${esc(p.nick)}">${esc((p.nick || '?').slice(0, 2).toUpperCase())}</span>`; }).join('')}</div></div>`).join('');
+      rows = !TL.pub ? '<div class="loading">Cargando…</div>' : !TL.pub.list.length ? '<div class="fv-note">Nadie ha publicado una tier list todavía.</div>'
+        : TL.pub.list.map(x => `<div class="tl-pub"><div class="h"><b>${esc(x.title)}</b><span>${x.author ? 'por ' + esc(x.author) : 'Anónima'} · ${new Date(x.at).toLocaleDateString('es-CL', { day:'2-digit', month:'short' })}${x.mine ? ' · tuya' : ''}</span>${(x.mine || TL.pub.admin) ? `<button data-tldel="${x.id}">Borrar</button>` : ''}</div>${mini(x.data)}</div>`).join('');
+    } else if (TL.view === 'com'){
       // promedio de todos: S ≥ 4.5, A ≥ 3.5, B ≥ 2.5, C ≥ 1.5, D el resto
       const tierOf = a => a >= 4.5 ? 'S' : a >= 3.5 ? 'A' : a >= 2.5 ? 'B' : a >= 1.5 ? 'C' : 'D', buckets = {}; TL_T.forEach(t => buckets[t] = []);
       (TL.community || []).forEach(c => { if (byKey[c.key]) buckets[tierOf(c.avg)].push(c); });
@@ -1881,8 +1898,17 @@
       pool = `<div class="fv-note" style="margin:12px 0 6px">Sin clasificar (${TL.players.filter(p => !placed.has(p.key)).length}) — arrastra a cada uno a su tier, o tócalo y luego toca la fila.</div><div class="tl-pool" data-tier="">${TL.players.filter(p => !placed.has(p.key)).map(p => tlCard(p)).join('')}</div>`;
     }
     $('p-tl').innerHTML = `<div class="card"><h3>Tier list de la org</h3><div class="fv-note" style="margin:4px 0 12px">Arma tu tier list con todos los integrantes. "Comunidad" muestra el promedio de las tier lists guardadas (cada una es anónima).</div>${bar}${rows}${pool}</div>`;
-    document.querySelectorAll('[data-tlv]').forEach(b => b.onclick = () => { TL.view = b.dataset.tlv; TL.sel = null; tlDraw(); });
+    document.querySelectorAll('[data-tlv]').forEach(b => b.onclick = async () => { TL.view = b.dataset.tlv; TL.sel = null; tlDraw();
+      if (TL.view === 'pub'){ try { TL.pub = await SQC.api('/tierlist/published'); } catch (e) { TL.pub = { list: [] }; } tlDraw(); } });
+    document.querySelectorAll('[data-tldel]').forEach(b => b.onclick = async () => { if (!confirm('¿Borrar esta tier list publicada?')) return;
+      try { await SQC.api('/tierlist/published/' + b.dataset.tldel + '/delete', { method:'POST' }); TL.pub = await SQC.api('/tierlist/published'); tlDraw(); } catch (e) { alert(e.message); } });
     if (TL.view !== 'mine') return;
+    const po = $('tl-pubopen'); if (po) po.onclick = () => { TL.pubForm = !TL.pubForm; tlDraw(); const ti = $('tl-title'); if (ti) ti.focus(); };
+    const pc = $('tl-pubcancel'); if (pc) pc.onclick = () => { TL.pubForm = false; tlDraw(); };
+    const pb = $('tl-pub'); if (pb) pb.onclick = async () => { pb.disabled = true;
+      try { await SQC.api('/tierlist/publish', { method:'POST', body:{ tiers: TL.tiers, title: $('tl-title').value.trim(), anonymous: $('tl-anon').checked } });
+        TL.pubForm = false; TL.view = 'pub'; TL.pub = await SQC.api('/tierlist/published'); tlDraw(); }
+      catch (e) { alert(e.message); pb.disabled = false; } };
     const move = (k, tier) => { TL_T.forEach(t => TL.tiers[t] = TL.tiers[t].filter(x => x !== k)); if (tier) TL.tiers[tier].push(k); TL.sel = null; TL.dirty = true; tlDraw(); };
     document.querySelectorAll('#p-tl .tl-p').forEach(el => {
       el.ondragstart = e => { e.dataTransfer.setData('text/plain', el.dataset.k); };
