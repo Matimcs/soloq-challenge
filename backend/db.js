@@ -293,6 +293,19 @@ async function init(){
     ALTER TABLE player_tags ADD COLUMN IF NOT EXISTS stream_url2 TEXT;   -- segundo canal (p. ej. Kick y Twitch)
     -- Jugadores del torneo SoloBoom (aurea.gg/soloboom): cuenta del torneo (#SB6) y sus cuentas de Riot vinculadas,
     -- con sus canales. Si alguien de la org se los cruza, el overlay y Live Games los marcan (y su stream si está en vivo).
+    -- Confesiones anónimas (Herramientas). user_id se guarda SOLO para limitar envíos y moderar: nunca se muestra.
+    CREATE TABLE IF NOT EXISTS confessions (
+      id         SERIAL PRIMARY KEY,
+      user_id    INTEGER,
+      text       TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT now()
+    );
+    -- Tier list de los integrantes de la org: una por usuario ({ S:[key], A:[...], ... }, key = Riot ID en minúsculas).
+    CREATE TABLE IF NOT EXISTS tierlists (
+      user_id    INTEGER PRIMARY KEY,
+      data       JSONB NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS soloboom_players (
       rid_key    TEXT PRIMARY KEY,        -- Riot ID en minúsculas y sin espacios
       riotid     TEXT NOT NULL,

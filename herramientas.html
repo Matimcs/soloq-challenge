@@ -201,6 +201,29 @@
   .empty{ color:var(--muted); font-size:14px; text-align:center; padding:40px 0; }
   .loading{ color:var(--muted); font-size:14px; text-align:center; padding:60px 0; }
   .subh{ font-size:15px; font-weight:700; margin:26px 0 12px; }
+  /* ---- Tier list ---- */
+  .tl-bar{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  .tl-bar .sp{ flex:1; }
+  .tl-row{ display:grid; grid-template-columns:64px 1fr; min-height:74px; border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:6px; background:var(--panel); }
+  .tl-row.over{ border-color:var(--accent); }
+  .tl-lbl{ display:grid; place-items:center; font-size:26px; font-weight:900; color:#111; }
+  .tl-zone{ display:flex; flex-wrap:wrap; gap:6px; padding:6px; align-content:flex-start; }
+  .tl-p{ width:62px; text-align:center; cursor:grab; user-select:none; border-radius:9px; padding:3px 2px; border:1px solid transparent; }
+  .tl-p.sel{ border-color:var(--accent); background:rgba(233,255,31,.08); }
+  .tl-p .av{ width:48px; height:48px; border-radius:10px; object-fit:cover; display:block; margin:0 auto 3px; background:var(--panel-2); }
+  .tl-p .ini{ width:48px; height:48px; border-radius:10px; margin:0 auto 3px; display:grid; place-items:center; font-weight:800; background:var(--panel-2); color:var(--muted); }
+  .tl-p small{ display:block; font-size:10.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tl-pool{ border:1px dashed var(--line-2); border-radius:12px; padding:8px; min-height:80px; display:flex; flex-wrap:wrap; gap:6px; }
+  .tl-pool.over{ border-color:var(--accent); }
+  .tl-avg{ font-size:10px; color:var(--muted); }
+  /* ---- Confesiones ---- */
+  .cf-box textarea{ width:100%; min-height:90px; resize:vertical; background:var(--panel-2); border:1px solid var(--line-2); border-radius:10px; color:var(--text); font-family:inherit; font-size:14px; padding:10px 12px; outline:none; }
+  .cf-box textarea:focus{ border-color:var(--accent); }
+  .cf-item{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:8px; }
+  .cf-item p{ font-size:14px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+  .cf-item .m{ display:flex; gap:10px; align-items:center; margin-top:8px; font-size:11.5px; color:var(--muted); }
+  .cf-item .m button{ margin-left:auto; background:none; border:0; color:var(--muted); cursor:pointer; font-family:inherit; font-size:11.5px; }
+  .cf-item .m button:hover{ color:#fb7185; }
   /* ---- Buscador de rivales ---- */
   .rv-box{ position:relative; }
   .rv-box input{ width:100%; background:var(--panel-2); border:1px solid var(--line-2); border-radius:10px; color:var(--text); font-family:inherit; font-size:14px; padding:11px 14px; outline:none; }
@@ -597,6 +620,8 @@
       <button class="tab" data-t="eq" id="tab-eq" style="display:none" title="Historial de scrims y torneos del equipo">EQUIPO</button>
       <button class="tab" data-t="analisis">ANÁLISIS</button>
       <button class="tab sqc-org-only" data-t="rv">RIVALES</button>
+      <button class="tab sqc-org-only" data-t="tl">TIER LIST</button>
+      <button class="tab sqc-org-only" data-t="cf">CONFESIONES</button>
       <button class="tab" data-t="dle">SOLOQDLE</button>
       <button class="tab" data-t="sb">SUBASTA</button>
       <button class="tab active" data-t="fv">5V5</button>
@@ -612,6 +637,8 @@
     <div class="panel" id="p-sb"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-rk"><div class="loading">Cargando Ranked…</div></div>
     <div class="panel" id="p-analisis"><div class="loading">Cargando…</div></div>
+    <div class="panel" id="p-tl"><div class="loading">Cargando…</div></div>
+    <div class="panel" id="p-cf"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-rv">
       <div class="card rv-search">
         <h3>Buscador de rivales</h3>
@@ -640,6 +667,8 @@
     document.querySelectorAll('.panel').forEach(x => x.classList.toggle('active', x.id === 'p-' + t));
     if (history.replaceState && !window.RANKED_PAGE) history.replaceState(null, '', '#' + t);
     if (t === 'analisis' && !AN.data) loadAnalysis();
+    if (t === 'tl') tlLoad();
+    if (t === 'cf') cfLoad();
     if (t === 'rv'){ if (history.replaceState && !window.RANKED_PAGE) history.replaceState(null, '', '#rivales'); setTimeout(() => { const i = $('rv-q'); if (i && !RV.data) i.focus(); }, 50); }
     if (t === 'fv') fvLoad(true);
     if (t === 'rk'){ rkLoad(true); rkBoard(); }
@@ -1817,6 +1846,85 @@
         : `<div class="fv-note">Todavía no hay ventas guardadas.</div>`) + `</div>`;
   }
 
+  // ================= TIER LIST =================
+  const TL = { players: null, tiers: null, view: 'mine', community: null, voters: 0, sel: null, dirty: false };
+  const TL_T = ['S', 'A', 'B', 'C', 'D'], TL_COL = { S:'#ff7f7f', A:'#ffbf7f', B:'#ffdf7f', C:'#bfff7f', D:'#7fbfff' };
+  const tlLogged = () => !!(window.SQC && SQC.token && SQC.token());
+  async function tlLoad(force){
+    if (!tlLogged()){ $('p-tl').innerHTML = '<div class="card"><h3>Tier list</h3><div class="fv-note">Inicia sesión con tu cuenta de la org para armar tu tier list.</div></div>'; return; }
+    if (TL.players && !force) return tlDraw();
+    try {
+      const [ps, d] = await Promise.all([SQC.api('/tierlist/players'), SQC.api('/tierlist')]);
+      TL.players = ps; TL.community = d.community; TL.voters = d.voters;
+      TL.tiers = {}; TL_T.forEach(t => TL.tiers[t] = ((d.mine || {})[t] || []).filter(k => ps.some(p => p.key === k)));
+      TL.dirty = false; tlDraw();
+    } catch (e) { $('p-tl').innerHTML = `<div class="card"><h3>Tier list</h3><div class="fv-note">${esc(e.message)}</div></div>`; }
+  }
+  function tlCard(p, extra){
+    const img = p.avatar ? `<img class="av" src="${esc(p.avatar)}" alt="">` : `<div class="ini">${esc((p.nick || '?').slice(0, 2).toUpperCase())}</div>`;
+    return `<div class="tl-p ${TL.sel === p.key ? 'sel' : ''}" draggable="${TL.view === 'mine'}" data-k="${esc(p.key)}" title="${esc(p.nick)}">${img}<small>${esc(p.nick)}</small>${extra || ''}</div>`;
+  }
+  function tlDraw(){
+    const byKey = {}; TL.players.forEach(p => byKey[p.key] = p);
+    const bar = `<div class="tl-bar"><button class="fv-btn sm ${TL.view === 'mine' ? 'pri' : ''}" data-tlv="mine">Mi tier list</button><button class="fv-btn sm ${TL.view === 'com' ? 'pri' : ''}" data-tlv="com">Comunidad (${TL.voters})</button><span class="sp"></span>`
+      + (TL.view === 'mine' ? `<button class="fv-btn sm" id="tl-reset">Reiniciar</button><button class="fv-btn sm pri" id="tl-save" ${TL.dirty ? '' : 'disabled'}>${TL.dirty ? 'Guardar' : 'Guardada'}</button>` : '') + '</div>';
+    let rows, pool = '';
+    if (TL.view === 'com'){
+      // promedio de todos: S ≥ 4.5, A ≥ 3.5, B ≥ 2.5, C ≥ 1.5, D el resto
+      const tierOf = a => a >= 4.5 ? 'S' : a >= 3.5 ? 'A' : a >= 2.5 ? 'B' : a >= 1.5 ? 'C' : 'D', buckets = {}; TL_T.forEach(t => buckets[t] = []);
+      (TL.community || []).forEach(c => { if (byKey[c.key]) buckets[tierOf(c.avg)].push(c); });
+      rows = TL_T.map(t => `<div class="tl-row"><div class="tl-lbl" style="background:${TL_COL[t]}">${t}</div><div class="tl-zone">${buckets[t].map(c => tlCard(byKey[c.key], `<span class="tl-avg">${c.avg.toFixed(1)} · ${c.n} voto${c.n === 1 ? '' : 's'}</span>`)).join('')}</div></div>`).join('');
+      if (!TL.voters) rows = '<div class="fv-note">Nadie ha guardado su tier list todavía.</div>';
+    } else {
+      const placed = new Set(TL_T.flatMap(t => TL.tiers[t]));
+      rows = TL_T.map(t => `<div class="tl-row" data-tier="${t}"><div class="tl-lbl" style="background:${TL_COL[t]}">${t}</div><div class="tl-zone" data-tier="${t}">${TL.tiers[t].map(k => byKey[k] ? tlCard(byKey[k]) : '').join('')}</div></div>`).join('');
+      pool = `<div class="fv-note" style="margin:12px 0 6px">Sin clasificar (${TL.players.filter(p => !placed.has(p.key)).length}) — arrastra a cada uno a su tier, o tócalo y luego toca la fila.</div><div class="tl-pool" data-tier="">${TL.players.filter(p => !placed.has(p.key)).map(p => tlCard(p)).join('')}</div>`;
+    }
+    $('p-tl').innerHTML = `<div class="card"><h3>Tier list de la org</h3><div class="fv-note" style="margin:4px 0 12px">Arma tu tier list con todos los integrantes. "Comunidad" muestra el promedio de las tier lists guardadas (cada una es anónima).</div>${bar}${rows}${pool}</div>`;
+    document.querySelectorAll('[data-tlv]').forEach(b => b.onclick = () => { TL.view = b.dataset.tlv; TL.sel = null; tlDraw(); });
+    if (TL.view !== 'mine') return;
+    const move = (k, tier) => { TL_T.forEach(t => TL.tiers[t] = TL.tiers[t].filter(x => x !== k)); if (tier) TL.tiers[tier].push(k); TL.sel = null; TL.dirty = true; tlDraw(); };
+    document.querySelectorAll('#p-tl .tl-p').forEach(el => {
+      el.ondragstart = e => { e.dataTransfer.setData('text/plain', el.dataset.k); };
+      el.onclick = e => { e.stopPropagation(); TL.sel = TL.sel === el.dataset.k ? null : el.dataset.k; tlDraw(); };
+    });
+    document.querySelectorAll('#p-tl [data-tier]').forEach(z => {
+      const tier = z.dataset.tier, box = z.classList.contains('tl-row') ? z : z;
+      z.ondragover = e => { e.preventDefault(); box.classList.add('over'); };
+      z.ondragleave = () => box.classList.remove('over');
+      z.ondrop = e => { e.preventDefault(); box.classList.remove('over'); const k = e.dataTransfer.getData('text/plain'); if (k) move(k, tier); };
+      z.onclick = () => { if (TL.sel) move(TL.sel, tier); };
+    });
+    const rs = $('tl-reset'); if (rs) rs.onclick = () => { if (!confirm('¿Sacar a todos de los tiers?')) return; TL_T.forEach(t => TL.tiers[t] = []); TL.dirty = true; tlDraw(); };
+    const sv = $('tl-save'); if (sv) sv.onclick = async () => { sv.disabled = true;
+      try { await SQC.api('/tierlist', { method:'POST', body:{ tiers: TL.tiers } }); const d = await SQC.api('/tierlist'); TL.community = d.community; TL.voters = d.voters; TL.dirty = false; tlDraw(); }
+      catch (e) { alert(e.message); sv.disabled = false; } };
+  }
+
+  // ================= CONFESIONES ANÓNIMAS =================
+  const CF = { data: null };
+  const cfAgo = t => { const m = Math.round((Date.now() - new Date(t).getTime()) / 60000); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : new Date(t).toLocaleDateString('es-CL', { day:'2-digit', month:'short' }); };
+  async function cfLoad(){
+    if (!tlLogged()){ $('p-cf').innerHTML = '<div class="card"><h3>Confesiones</h3><div class="fv-note">Inicia sesión con tu cuenta de la org para leer y escribir confesiones.</div></div>'; return; }
+    try { CF.data = await SQC.api('/confessions'); cfDraw(); }
+    catch (e) { $('p-cf').innerHTML = `<div class="card"><h3>Confesiones</h3><div class="fv-note">${esc(e.message)}</div></div>`; }
+  }
+  function cfDraw(){
+    const d = CF.data, draft = ($('cf-text') || {}).value || '';
+    $('p-cf').innerHTML = `<div class="card cf-box" style="margin-bottom:12px"><h3>Confesiones anónimas</h3>
+        <div class="fv-note" style="margin:4px 0 10px">Nadie ve quién escribió qué. Sin datos personales ni ataques: lo que pase la raya se borra.</div>
+        <textarea id="cf-text" maxlength="600" placeholder="Confieso que…">${esc(draft)}</textarea>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="fv-note" id="cf-n">${draft.length}/600</span><span class="fv-err" id="cf-err" style="flex:1"></span><button class="fv-btn pri" id="cf-send">Publicar anónimo</button></div></div>
+      ${d.list.length ? d.list.map(c => `<div class="cf-item"><p>${esc(c.text)}</p><div class="m"><span>#${c.id} · ${cfAgo(c.at)}</span>${c.mine ? '<span>· tuya</span>' : ''}${(d.admin || c.mine) ? `<button data-cfdel="${c.id}">Borrar</button>` : ''}</div></div>`).join('') : '<div class="fv-note">Todavía no hay confesiones. Sé el primero.</div>'}`;
+    $('cf-text').oninput = e => { $('cf-n').textContent = e.target.value.length + '/600'; };
+    $('cf-send').onclick = async () => { const t = $('cf-text').value.trim(); if (t.length < 3) return;
+      $('cf-send').disabled = true;
+      try { await SQC.api('/confessions', { method:'POST', body:{ text: t } }); $('cf-text').value = ''; await cfLoad(); }
+      catch (e) { $('cf-err').textContent = e.message; $('cf-send').disabled = false; } };
+    document.querySelectorAll('[data-cfdel]').forEach(b => b.onclick = async () => { if (!confirm('¿Borrar esta confesión?')) return;
+      try { await SQC.api('/confessions/' + b.dataset.cfdel + '/delete', { method:'POST' }); await cfLoad(); } catch (e) { alert(e.message); } });
+  }
+
   // ================= BUSCADOR DE RIVALES =================
   const RV = { data: null, sug: [], sel: -1, t: null, filter: 'vs' };
   const RV_POS = { TOP:'Top', JUNGLE:'Jungla', MIDDLE:'Mid', BOTTOM:'ADC', UTILITY:'Support' };
@@ -1888,7 +1996,7 @@
   if (!window.RANKED_PAGE && (h0 === 'rk' || h0 === 'ranked')) location.replace('ranked.html');
   if (window.RANKED_PAGE){ document.title = 'SoloQ Challenge — Ranked';
     document.querySelectorAll('.nav-pill a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === 'ranked.html')); }
-  if (window.RANKED_PAGE) showTab('rk'); else  showTab(h0 === 'analisis' ? 'analisis' : (h0 === 'soloqdle' || h0 === 'dle') ? 'dle' : (h0 === 'blueshells' || h0 === 'bs') ? 'bs' : (h0 === 'equipo' || h0 === 'eq') ? 'eq' : (h0 === 'rivales' || h0 === 'rv') ? 'rv' : (h0 === 'links' || h0 === 'ln') ? 'ln' : (h0 === 'sb' || h0 === 'subasta' || SBC.room) ? 'sb' : 'fv');
+  if (window.RANKED_PAGE) showTab('rk'); else  showTab(h0 === 'analisis' ? 'analisis' : (h0 === 'soloqdle' || h0 === 'dle') ? 'dle' : (h0 === 'blueshells' || h0 === 'bs') ? 'bs' : (h0 === 'equipo' || h0 === 'eq') ? 'eq' : (h0 === 'rivales' || h0 === 'rv') ? 'rv' : (h0 === 'tierlist' || h0 === 'tl') ? 'tl' : (h0 === 'confesiones' || h0 === 'cf') ? 'cf' : (h0 === 'links' || h0 === 'ln') ? 'ln' : (h0 === 'sb' || h0 === 'subasta' || SBC.room) ? 'sb' : 'fv');
   // Blue Shells: por ahora solo para la org (si alguien de afuera entra por #blueshells, lo manda al Análisis).
   if (!window.RANKED_PAGE && window.SQC && CUR_TAB === 'bs') SQC.me().then(u => { if (!u || u.external) showTab('analisis'); });
 

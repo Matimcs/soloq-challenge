@@ -2921,6 +2921,59 @@ function anCounted(valid){
 const anGamesOf = (by, puuids) => puuids.length === 1 ? (by[puuids[0]] || [])
   : [].concat(...puuids.map(pu => by[pu] || [])).sort((a, b) => b.end - a.end);
 const AN_CACHE = {};
+// ================= CONFESIONES ANÓNIMAS (solo org) =================
+// Nadie ve quién escribió qué: el id del autor queda guardado solo para el límite de envíos y por si hay que moderar.
+const CONF_HITS = new Map();   // uid -> [timestamps]
+app.get('/api/confessions', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const rows = await q('SELECT id, text, created_at, user_id FROM confessions ORDER BY id DESC LIMIT 200');
+  res.json({ admin: !!req.user.is_admin, list: rows.map(r => ({ id: r.id, text: r.text, at: r.created_at, mine: r.user_id === req.user.id })) });
+}));
+app.post('/api/confessions', auth, wrap(async (req, res) => {
+  const text = String((req.body && req.body.text) || '').replace(/\r/g, '').trim().slice(0, 600);
+  if (text.length < 3) return res.status(400).json({ error: 'Escribe tu confesión' });
+  const now = Date.now(), hits = (CONF_HITS.get(req.user.id) || []).filter(t => now - t < 30 * 60 * 1000);
+  if (hits.length >= 3) return res.status(429).json({ error: 'Máximo 3 confesiones cada 30 minutos' });
+  hits.push(now); CONF_HITS.set(req.user.id, hits);
+  await q('INSERT INTO confessions (user_id, text) VALUES ($1, $2)', [req.user.id, text]);
+  res.json({ ok: true });
+}));
+// borrar: el admin cualquiera; el autor la suya
+app.post('/api/confessions/:id/delete', auth, wrap(async (req, res) => {
+  const id = Number(req.params.id), r = await q1('SELECT user_id FROM confessions WHERE id=$1', [id]);
+  if (!r) return res.status(404).json({ error: 'No existe' });
+  if (!req.user.is_admin && r.user_id !== req.user.id) return res.status(403).json({ error: 'No puedes borrar esta' });
+  await q('DELETE FROM confessions WHERE id=$1', [id]); res.json({ ok: true });
+}));
+
+// ================= TIER LIST DE LA ORG (solo org) =================
+const TIERS = ['S', 'A', 'B', 'C', 'D'];
+// integrantes: los jugadores registrados (nick + avatar) y los del ranking que aún no tienen cuenta en la web
+app.get('/api/tierlist/players', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const out = [], seen = new Set(), k = r => String(r || '').toLowerCase().replace(/\s+/g, '');
+  for (const u of await q("SELECT nickname, riotid, avatar FROM users WHERE coalesce(riotid, '') <> '' ORDER BY lower(nickname)")){
+    if (seen.has(k(u.riotid))) continue; seen.add(k(u.riotid)); out.push({ key: k(u.riotid), nick: u.nickname || u.riotid.split('#')[0], avatar: u.avatar || null }); }
+  for (const p of (liveSnapshot().players || [])){ if (isSmurf(p.rid) || seen.has(k(p.rid))) continue; seen.add(k(p.rid)); out.push({ key: k(p.rid), nick: p.nm || String(p.rid).split('#')[0], avatar: null }); }
+  res.json(out);
+}));
+app.get('/api/tierlist', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const mine = await q1('SELECT data FROM tierlists WHERE user_id=$1', [req.user.id]);
+  // comunidad: promedio (S=5 … D=1) de todas las tier lists guardadas
+  const acc = {}; let voters = 0;
+  for (const r of await q('SELECT data FROM tierlists')){ voters++;
+    TIERS.forEach((t, i) => ((r.data || {})[t] || []).forEach(key => { const a = acc[key] = acc[key] || { s: 0, n: 0 }; a.s += 5 - i; a.n++; })); }
+  const community = Object.entries(acc).map(([key, a]) => ({ key, avg: a.s / a.n, n: a.n })).sort((x, y) => y.avg - x.avg);
+  res.json({ mine: mine ? mine.data : null, community, voters });
+}));
+app.post('/api/tierlist', auth, wrap(async (req, res) => {
+  const b = (req.body && req.body.tiers) || {}, data = {}, used = new Set();
+  for (const t of TIERS) data[t] = (Array.isArray(b[t]) ? b[t] : []).map(x => String(x).toLowerCase().slice(0, 60)).filter(x => /#/.test(x) && !used.has(x) && used.add(x)).slice(0, 200);
+  await q('INSERT INTO tierlists (user_id, data, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (user_id) DO UPDATE SET data=$2::jsonb, updated_at=now()', [req.user.id, JSON.stringify(data)]);
+  res.json({ ok: true });
+}));
+
 // ================= BUSCADOR DE RIVALES =================
 // Cualquier jugador que se haya cruzado con la org: partidas en contra (y como aliado), winrate de la org contra él,
 // sus campeones y quién de la org le gana más. Solo org (muestra cuentas y partidas de la org, incluidas smurfs).
