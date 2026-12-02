@@ -1,6 +1,6 @@
 {
   "name": "sqc-overlay",
-  "version": "0.2.49",
+  "version": "0.2.50",
   "description": "SoloQ Challenge overlay (sin Overwolf) — Electron + APIs locales de Riot",
   "author": "SoloQ Chile",
   "main": "main.js",
