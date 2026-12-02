@@ -960,6 +960,12 @@ function platHtml(platform, url, live){
   const nm = platform === 'kick' ? 'Kick' : 'Twitch';
   return `<a class="plat ${platform}${live ? ' on' : ''}" href="${escAttr(url)}" target="_blank" rel="noopener" title="${live ? '🔴 En vivo en ' + nm : nm + ' (offline)'}" onclick="event.stopPropagation()">${SB_ICON[platform]}</a>`;
 }
+// Quién de SoloBoom está transmitiendo, solo si alguno está ahora en una partida con la org (el servidor revisa solo a esos).
+async function pullSbLive(){
+  const sbIn = (LIVE_GAMES || []).some(g => [...(g.blue || []), ...(g.red || [])].some(p => SB_MAP[String(p.rid || ((p.name || '') + '#' + (p.tag || ''))).toLowerCase().replace(/\s+/g, '')]));
+  if (!sbIn){ SB_LIVE = {}; return; }
+  try { const r = await fetch('/api/soloboom/live', { cache:'no-store' }); if (r.ok){ SB_LIVE = await r.json(); renderLive(); } } catch (e) {}
+}
 function sbHtml(rid){
   const k = String(rid || '').toLowerCase().replace(/\s+/g, ''), p = SB_MAP[k]; if (!p) return '';
   const prof = p.s ? 'https://aurea.gg/profile/' + encodeURIComponent(p.s) : 'https://aurea.gg/soloboom';
@@ -1007,6 +1013,7 @@ async function loadTourneyTags(){
   try { const r = await fetch('/api/player-tags');    if (r.ok) PTAGS       = await r.json(); } catch {}
   try { const r = await fetch('/api/streamer-links'); if (r.ok) PLINKS      = await r.json(); } catch {}
   try { const r = await fetch('/api/soloboom');       if (r.ok) SB_MAP      = await r.json(); } catch {}
+  pullSbLive();   // Live Games puede haber cargado antes que la lista de SoloBoom: se consulta apenas llega
   render(); renderLive();
 }
 // Etiquetas y canales: se vuelven a pedir cada minuto (antes solo al abrir la página: si el admin etiquetaba a alguien
@@ -2193,8 +2200,7 @@ if (location.protocol.startsWith('http')){
       PLAYERS.forEach(p => { const v = ig.has((p.rid || '').toLowerCase()); if (!!p.inGame !== v){ p.inGame = v; ch = true; } }); if (ch){ counts(); render(); }
       renderLive(); if (window.SQC && SQC.navBadges) SQC.navBadges({ liveGames: LIVE_GAMES, encounters: d.encounters || [] });
       // ¿hay alguien de SoloBoom en estas partidas? → se pregunta si está transmitiendo (el servidor revisa solo a esos)
-      const sbIn = LIVE_GAMES.some(g => [...(g.blue || []), ...(g.red || [])].some(p => SB_MAP[String(p.rid || ((p.name || '') + '#' + (p.tag || ''))).toLowerCase().replace(/\s+/g, '')]));
-      if (sbIn){ try { const r2 = await fetch('/api/soloboom/live', { cache:'no-store' }); if (r2.ok){ SB_LIVE = await r2.json(); renderLive(); } } catch (e) {} } else SB_LIVE = {};
+      pullSbLive();   // ¿alguien de SoloBoom en estas partidas está transmitiendo?
     } catch (e) {}
   };
   pull(); pullLive();        // inmediato al cargar (no espera 30s) → live games frescos de una
