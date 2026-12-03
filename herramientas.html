@@ -1858,7 +1858,7 @@
   }
 
   // ================= TIER LIST =================
-  const TL = { players: null, tiers: null, view: 'mine', community: null, voters: 0, sel: null, dirty: false, pub: null, pubForm: false };
+  const TL = { players: null, tiers: null, view: 'mine', sel: null, dirty: false, pub: null, pubForm: false };
   const TL_T = ['S', 'A', 'B', 'C', 'D'], TL_COL = { S:'#ff7f7f', A:'#ffbf7f', B:'#ffdf7f', C:'#bfff7f', D:'#7fbfff' };
   const tlLogged = () => !!(window.SQC && SQC.token && SQC.token());
   async function tlLoad(force){
@@ -1866,7 +1866,7 @@
     if (TL.players && !force) return tlDraw();
     try {
       const [ps, d] = await Promise.all([SQC.api('/tierlist/players'), SQC.api('/tierlist')]);
-      TL.players = ps; TL.community = d.community; TL.voters = d.voters;
+      TL.players = ps;
       TL.tiers = {}; TL_T.forEach(t => TL.tiers[t] = ((d.mine || {})[t] || []).filter(k => ps.some(p => p.key === k)));
       TL.dirty = false; tlDraw();
     } catch (e) { $('p-tl').innerHTML = `<div class="card"><h3>Tier list</h3><div class="fv-note">${esc(e.message)}</div></div>`; }
@@ -1877,7 +1877,7 @@
   }
   function tlDraw(){
     const byKey = {}; TL.players.forEach(p => byKey[p.key] = p);
-    const bar = `<div class="tl-bar"><button class="fv-btn sm ${TL.view === 'mine' ? 'pri' : ''}" data-tlv="mine">Mi tier list</button><button class="fv-btn sm ${TL.view === 'com' ? 'pri' : ''}" data-tlv="com">Comunidad (${TL.voters})</button><button class="fv-btn sm ${TL.view === 'pub' ? 'pri' : ''}" data-tlv="pub">Publicadas${TL.pub ? ` (${TL.pub.list.length})` : ''}</button><span class="sp"></span>`
+    const bar = `<div class="tl-bar"><button class="fv-btn sm ${TL.view === 'mine' ? 'pri' : ''}" data-tlv="mine">Mi tier list</button><button class="fv-btn sm ${TL.view === 'pub' ? 'pri' : ''}" data-tlv="pub">Publicadas${TL.pub ? ` (${TL.pub.list.length})` : ''}</button><span class="sp"></span>`
       + (TL.view === 'mine' ? `<button class="fv-btn sm" id="tl-reset">Reiniciar</button><button class="fv-btn sm" id="tl-pubopen">Publicar…</button><button class="fv-btn sm pri" id="tl-save" ${TL.dirty ? '' : 'disabled'}>${TL.dirty ? 'Guardar' : 'Guardada'}</button>` : '') + '</div>'
       + (TL.view === 'mine' && TL.pubForm ? `<div class="tl-pubform"><input type="text" id="tl-title" maxlength="80" placeholder="Título (ej: Tier list de supports)"><label><input type="checkbox" id="tl-anon"> Publicar anónima</label><button class="fv-btn sm pri" id="tl-pub">Publicar</button><button class="fv-btn sm" id="tl-pubcancel">Cancelar</button></div>` : '');
     let rows, pool = '';
@@ -1886,28 +1886,22 @@
         return p.avatar ? `<img src="${esc(p.avatar)}" alt="" title="${esc(p.nick)}">` : `<span class="i" title="${esc(p.nick)}">${esc((p.nick || '?').slice(0, 2).toUpperCase())}</span>`; }).join('')}</div></div>`).join('');
       rows = !TL.pub ? '<div class="loading">Cargando…</div>' : !TL.pub.list.length ? '<div class="fv-note">Nadie ha publicado una tier list todavía.</div>'
         : TL.pub.list.map(x => `<div class="tl-pub"><div class="h"><b>${esc(x.title)}</b><span>${x.author ? 'por ' + esc(x.author) : 'Anónima'} · ${new Date(x.at).toLocaleDateString('es-CL', { day:'2-digit', month:'short' })}${x.mine ? ' · tuya' : ''}</span>${(x.mine || TL.pub.admin) ? `<button data-tldel="${x.id}">Borrar</button>` : ''}</div>${mini(x.data)}</div>`).join('');
-    } else if (TL.view === 'com'){
-      // promedio de todos: S ≥ 4.5, A ≥ 3.5, B ≥ 2.5, C ≥ 1.5, D el resto
-      const tierOf = a => a >= 4.5 ? 'S' : a >= 3.5 ? 'A' : a >= 2.5 ? 'B' : a >= 1.5 ? 'C' : 'D', buckets = {}; TL_T.forEach(t => buckets[t] = []);
-      (TL.community || []).forEach(c => { if (byKey[c.key]) buckets[tierOf(c.avg)].push(c); });
-      rows = TL_T.map(t => `<div class="tl-row"><div class="tl-lbl" style="background:${TL_COL[t]}">${t}</div><div class="tl-zone">${buckets[t].map(c => tlCard(byKey[c.key], `<span class="tl-avg">${c.avg.toFixed(1)} · ${c.n} voto${c.n === 1 ? '' : 's'}</span>`)).join('')}</div></div>`).join('');
-      if (!TL.voters) rows = '<div class="fv-note">Nadie ha publicado una tier list todavía.</div>';
     } else {
       const placed = new Set(TL_T.flatMap(t => TL.tiers[t]));
       rows = TL_T.map(t => `<div class="tl-row" data-tier="${t}"><div class="tl-lbl" style="background:${TL_COL[t]}">${t}</div><div class="tl-zone" data-tier="${t}">${TL.tiers[t].map(k => byKey[k] ? tlCard(byKey[k]) : '').join('')}</div></div>`).join('');
       pool = `<div class="fv-note" style="margin:12px 0 6px">Sin clasificar (${TL.players.filter(p => !placed.has(p.key)).length}) — arrastra a cada uno a su tier, o tócalo y luego toca la fila.</div><div class="tl-pool" data-tier="">${TL.players.filter(p => !placed.has(p.key)).map(p => tlCard(p)).join('')}</div>`;
     }
-    $('p-tl').innerHTML = `<div class="card"><h3>Tier list de la org</h3><div class="fv-note" style="margin:4px 0 12px">Arma tu tier list con todos los integrantes. "Guardar" la deja solo para ti, para seguirla después. "Publicar" la comparte; "Comunidad" es el promedio de las publicadas (la última de cada uno).</div>${bar}${rows}${pool}</div>`;
+    $('p-tl').innerHTML = `<div class="card"><h3>Tier list de la org</h3><div class="fv-note" style="margin:4px 0 12px">Arma tu tier list con todos los integrantes. "Guardar" la deja solo para ti, para seguirla después. "Publicar" la comparte en "Publicadas".</div>${bar}${rows}${pool}</div>`;
     document.querySelectorAll('[data-tlv]').forEach(b => b.onclick = async () => { TL.view = b.dataset.tlv; TL.sel = null; tlDraw();
       if (TL.view === 'pub'){ try { TL.pub = await SQC.api('/tierlist/published'); } catch (e) { TL.pub = { list: [] }; } tlDraw(); } });
     document.querySelectorAll('[data-tldel]').forEach(b => b.onclick = async () => { if (!confirm('¿Borrar esta tier list publicada?')) return;
-      try { await SQC.api('/tierlist/published/' + b.dataset.tldel + '/delete', { method:'POST' }); TL.pub = await SQC.api('/tierlist/published'); const cd = await SQC.api('/tierlist'); TL.community = cd.community; TL.voters = cd.voters; tlDraw(); } catch (e) { alert(e.message); } });
+      try { await SQC.api('/tierlist/published/' + b.dataset.tldel + '/delete', { method:'POST' }); TL.pub = await SQC.api('/tierlist/published'); tlDraw(); } catch (e) { alert(e.message); } });
     if (TL.view !== 'mine') return;
     const po = $('tl-pubopen'); if (po) po.onclick = () => { TL.pubForm = !TL.pubForm; tlDraw(); const ti = $('tl-title'); if (ti) ti.focus(); };
     const pc = $('tl-pubcancel'); if (pc) pc.onclick = () => { TL.pubForm = false; tlDraw(); };
     const pb = $('tl-pub'); if (pb) pb.onclick = async () => { pb.disabled = true;
       try { await SQC.api('/tierlist/publish', { method:'POST', body:{ tiers: TL.tiers, title: $('tl-title').value.trim(), anonymous: $('tl-anon').checked } });
-        TL.pubForm = false; TL.view = 'pub'; TL.pub = await SQC.api('/tierlist/published'); const cd = await SQC.api('/tierlist'); TL.community = cd.community; TL.voters = cd.voters; tlDraw(); }
+        TL.pubForm = false; TL.view = 'pub'; TL.pub = await SQC.api('/tierlist/published'); tlDraw(); }
       catch (e) { alert(e.message); pb.disabled = false; } };
     const move = (k, tier) => { TL_T.forEach(t => TL.tiers[t] = TL.tiers[t].filter(x => x !== k)); if (tier) TL.tiers[tier].push(k); TL.sel = null; TL.dirty = true; tlDraw(); };
     document.querySelectorAll('#p-tl .tl-p').forEach(el => {
@@ -1923,7 +1917,7 @@
     });
     const rs = $('tl-reset'); if (rs) rs.onclick = () => { if (!confirm('¿Sacar a todos de los tiers?')) return; TL_T.forEach(t => TL.tiers[t] = []); TL.dirty = true; tlDraw(); };
     const sv = $('tl-save'); if (sv) sv.onclick = async () => { sv.disabled = true;
-      try { await SQC.api('/tierlist', { method:'POST', body:{ tiers: TL.tiers } }); const d = await SQC.api('/tierlist'); TL.community = d.community; TL.voters = d.voters; TL.dirty = false; tlDraw(); }
+      try { await SQC.api('/tierlist', { method:'POST', body:{ tiers: TL.tiers } }); TL.dirty = false; tlDraw(); }
       catch (e) { alert(e.message); sv.disabled = false; } };
   }
 

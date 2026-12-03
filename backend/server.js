@@ -2960,13 +2960,7 @@ app.get('/api/tierlist/players', auth, wrap(async (req, res) => {
 app.get('/api/tierlist', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const mine = await q1('SELECT data FROM tierlists WHERE user_id=$1', [req.user.id]);
-  // comunidad: promedio (S=5 … D=1) de las tier lists PUBLICADAS (la última de cada persona). Lo guardado es privado:
-  // es un borrador para seguir después, nadie más lo ve ni entra al promedio.
-  const acc = {}; let voters = 0;
-  for (const r of await q('SELECT DISTINCT ON (user_id) data FROM tierlists_pub ORDER BY user_id, id DESC')){ voters++;
-    TIERS.forEach((t, i) => ((r.data || {})[t] || []).forEach(key => { const a = acc[key] = acc[key] || { s: 0, n: 0 }; a.s += 5 - i; a.n++; })); }
-  const community = Object.entries(acc).map(([key, a]) => ({ key, avg: a.s / a.n, n: a.n })).sort((x, y) => y.avg - x.avg);
-  res.json({ mine: mine ? mine.data : null, community, voters });
+  res.json({ mine: mine ? mine.data : null });
 }));
 app.post('/api/tierlist', auth, wrap(async (req, res) => {
   const b = (req.body && req.body.tiers) || {}, data = {}, used = new Set();
