@@ -1938,7 +1938,7 @@
   function cfDraw(){
     const d = CF.data, draft = ($('cf-text') || {}).value || '';
     $('p-cf').innerHTML = `<div class="card cf-box" style="margin-bottom:12px"><h3>Confesiones anónimas</h3>
-        <div class="fv-note" style="margin:4px 0 10px">Nadie ve quién escribió qué. Sin datos personales ni ataques: lo que pase la raya se borra.</div>
+        <div class="fv-note" style="margin:4px 0 10px">Nadie ve quién escribió qué. Sin datos personales ni ataques.</div>
         <textarea id="cf-text" maxlength="600" placeholder="Confieso que…">${esc(draft)}</textarea>
         <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="fv-note" id="cf-n">${draft.length}/600</span><span class="fv-err" id="cf-err" style="flex:1"></span><button class="fv-btn pri" id="cf-send">Publicar anónimo</button></div></div>
       ${d.list.length ? d.list.map(c => `<div class="cf-item"><p>${esc(c.text)}</p><div class="m"><span>#${c.id} · ${cfAgo(c.at)}</span>${c.mine ? '<span>· tuya</span>' : ''}${(d.admin || c.mine) ? `<button data-cfdel="${c.id}">Borrar</button>` : ''}</div></div>`).join('') : '<div class="fv-note">Todavía no hay confesiones. Sé el primero.</div>'}`;
