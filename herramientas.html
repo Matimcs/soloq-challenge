@@ -204,9 +204,11 @@
   /* ---- Tier list ---- */
   .tl-bar{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
   .tl-bar .sp{ flex:1; }
-  .tl-row{ display:grid; grid-template-columns:64px 1fr; min-height:74px; border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:6px; background:var(--panel); }
+  .tl-row{ display:grid; grid-template-columns:minmax(64px, 110px) 1fr; min-height:74px; border:1px solid var(--line); border-radius:12px; overflow:hidden; margin-bottom:6px; background:var(--panel); }
   .tl-row.over{ border-color:var(--accent); }
-  .tl-lbl{ display:grid; place-items:center; font-size:26px; font-weight:900; color:#111; }
+  .tl-lbl{ display:grid; place-items:center; font-size:26px; font-weight:900; color:#111; text-align:center; padding:4px; line-height:1.1; word-break:break-word; position:relative; }
+  .tl-lbl.long{ font-size:13px; } .tl-lbl.mid{ font-size:18px; }
+  .tl-lbl.edit{ cursor:pointer; } .tl-lbl.edit:hover::after{ content:'✎'; position:absolute; top:3px; right:5px; font-size:11px; opacity:.6; }
   .tl-zone{ display:flex; flex-wrap:wrap; gap:6px; padding:6px; align-content:flex-start; }
   .tl-p{ width:62px; text-align:center; cursor:grab; user-select:none; border-radius:9px; padding:3px 2px; border:1px solid transparent; }
   .tl-p.sel{ border-color:var(--accent); background:rgba(233,255,31,.08); }
@@ -222,8 +224,8 @@
   .tl-pub{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
   .tl-pub .h{ display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; margin-bottom:8px; } .tl-pub .h b{ font-size:15px; } .tl-pub .h span{ font-size:12px; color:var(--muted); }
   .tl-pub .h button{ margin-left:auto; background:none; border:0; color:var(--muted); cursor:pointer; font-family:inherit; font-size:12px; } .tl-pub .h button:hover{ color:#fb7185; }
-  .tl-mini{ display:grid; grid-template-columns:34px 1fr; border-radius:8px; overflow:hidden; margin-bottom:3px; background:var(--panel-2); min-height:38px; }
-  .tl-mini .l{ display:grid; place-items:center; font-weight:900; color:#111; }
+  .tl-mini{ display:grid; grid-template-columns:minmax(34px, 72px) 1fr; border-radius:8px; overflow:hidden; margin-bottom:3px; background:var(--panel-2); min-height:38px; }
+  .tl-mini .l{ display:grid; place-items:center; font-weight:900; color:#111; text-align:center; line-height:1.05; word-break:break-word; } .tl-mini .l.long{ font-size:9.5px; padding:2px; }
   .tl-mini .z{ display:flex; flex-wrap:wrap; gap:3px; padding:3px; align-items:center; }
   .tl-mini .z img, .tl-mini .z .i{ width:30px; height:30px; border-radius:7px; object-fit:cover; }
   .tl-mini .z .i{ display:grid; place-items:center; font-size:10px; font-weight:800; background:var(--panel); color:var(--muted); }
@@ -1858,7 +1860,7 @@
   }
 
   // ================= TIER LIST =================
-  const TL = { players: null, tiers: null, view: 'mine', sel: null, dirty: false, pub: null, pubForm: false };
+  const TL = { players: null, tiers: null, labels: {}, view: 'mine', sel: null, dirty: false, pub: null, pubForm: false };
   const TL_T = ['S', 'A', 'B', 'C', 'D'], TL_COL = { S:'#ff7f7f', A:'#ffbf7f', B:'#ffdf7f', C:'#bfff7f', D:'#7fbfff' };
   const tlLogged = () => !!(window.SQC && SQC.token && SQC.token());
   async function tlLoad(force){
@@ -1868,6 +1870,7 @@
       const [ps, d] = await Promise.all([SQC.api('/tierlist/players'), SQC.api('/tierlist')]);
       TL.players = ps;
       TL.tiers = {}; TL_T.forEach(t => TL.tiers[t] = ((d.mine || {})[t] || []).filter(k => ps.some(p => p.key === k)));
+      TL.labels = { ...((d.mine || {}).labels || {}) };
       TL.dirty = false; tlDraw();
     } catch (e) { $('p-tl').innerHTML = `<div class="card"><h3>Tier list</h3><div class="fv-note">${esc(e.message)}</div></div>`; }
   }
@@ -1882,13 +1885,15 @@
       + (TL.view === 'mine' && TL.pubForm ? `<div class="tl-pubform"><input type="text" id="tl-title" maxlength="80" placeholder="Título (ej: Tier list de supports)"><label><input type="checkbox" id="tl-anon"> Publicar anónima</label><button class="fv-btn sm pri" id="tl-pub">Publicar</button><button class="fv-btn sm" id="tl-pubcancel">Cancelar</button></div>` : '');
     let rows, pool = '';
     if (TL.view === 'pub'){
-      const mini = d => TL_T.map(t => `<div class="tl-mini"><div class="l" style="background:${TL_COL[t]}">${t}</div><div class="z">${((d || {})[t] || []).map(k => { const p = byKey[k]; if (!p) return '';
-        return p.avatar ? `<img src="${esc(p.avatar)}" alt="" title="${esc(p.nick)}">` : `<span class="i" title="${esc(p.nick)}">${esc((p.nick || '?').slice(0, 2).toUpperCase())}</span>`; }).join('')}</div></div>`).join('');
+      const mini = d => TL_T.map(t => { const lb = ((d || {}).labels || {})[t] || t; return `<div class="tl-mini"><div class="l${lb.length > 2 ? ' long' : ''}" style="background:${TL_COL[t]}">${esc(lb)}</div><div class="z">${((d || {})[t] || []).map(k => { const p = byKey[k]; if (!p) return '';
+        return p.avatar ? `<img src="${esc(p.avatar)}" alt="" title="${esc(p.nick)}">` : `<span class="i" title="${esc(p.nick)}">${esc((p.nick || '?').slice(0, 2).toUpperCase())}</span>`; }).join('')}</div></div>`; }).join('');
       rows = !TL.pub ? '<div class="loading">Cargando…</div>' : !TL.pub.list.length ? '<div class="fv-note">Nadie ha publicado una tier list todavía.</div>'
         : TL.pub.list.map(x => `<div class="tl-pub"><div class="h"><b>${esc(x.title)}</b><span>${x.author ? 'por ' + esc(x.author) : 'Anónima'} · ${new Date(x.at).toLocaleDateString('es-CL', { day:'2-digit', month:'short' })}${x.mine ? ' · tuya' : ''}</span>${(x.mine || TL.pub.admin) ? `<button data-tldel="${x.id}">Borrar</button>` : ''}</div>${mini(x.data)}</div>`).join('');
     } else {
       const placed = new Set(TL_T.flatMap(t => TL.tiers[t]));
-      rows = TL_T.map(t => `<div class="tl-row" data-tier="${t}"><div class="tl-lbl" style="background:${TL_COL[t]}">${t}</div><div class="tl-zone" data-tier="${t}">${TL.tiers[t].map(k => byKey[k] ? tlCard(byKey[k]) : '').join('')}</div></div>`).join('');
+      const lblCls = v => v.length > 6 ? ' long' : v.length > 2 ? ' mid' : '';
+      rows = TL_T.map(t => { const lb = TL.labels[t] || t;
+        return `<div class="tl-row" data-tier="${t}"><div class="tl-lbl edit${lblCls(lb)}" data-lbl="${t}" title="Clic para cambiar el nombre de la fila" style="background:${TL_COL[t]}">${esc(lb)}</div><div class="tl-zone" data-tier="${t}">${TL.tiers[t].map(k => byKey[k] ? tlCard(byKey[k]) : '').join('')}</div></div>`; }).join('');
       pool = `<div class="fv-note" style="margin:12px 0 6px">Sin clasificar (${TL.players.filter(p => !placed.has(p.key)).length}) — arrastra a cada uno a su tier, o tócalo y luego toca la fila.</div><div class="tl-pool" data-tier="">${TL.players.filter(p => !placed.has(p.key)).map(p => tlCard(p)).join('')}</div>`;
     }
     $('p-tl').innerHTML = `<div class="card"><h3>Tier list de la org</h3><div class="fv-note" style="margin:4px 0 12px">Arma tu tier list con todos los integrantes. "Guardar" la deja solo para ti, para seguirla después. "Publicar" la comparte en "Publicadas".</div>${bar}${rows}${pool}</div>`;
@@ -1900,7 +1905,7 @@
     const po = $('tl-pubopen'); if (po) po.onclick = () => { TL.pubForm = !TL.pubForm; tlDraw(); const ti = $('tl-title'); if (ti) ti.focus(); };
     const pc = $('tl-pubcancel'); if (pc) pc.onclick = () => { TL.pubForm = false; tlDraw(); };
     const pb = $('tl-pub'); if (pb) pb.onclick = async () => { pb.disabled = true;
-      try { await SQC.api('/tierlist/publish', { method:'POST', body:{ tiers: TL.tiers, title: $('tl-title').value.trim(), anonymous: $('tl-anon').checked } });
+      try { await SQC.api('/tierlist/publish', { method:'POST', body:{ tiers: TL.tiers, labels: TL.labels, title: $('tl-title').value.trim(), anonymous: $('tl-anon').checked } });
         TL.pubForm = false; TL.view = 'pub'; TL.pub = await SQC.api('/tierlist/published'); tlDraw(); }
       catch (e) { alert(e.message); pb.disabled = false; } };
     const move = (k, tier) => { TL_T.forEach(t => TL.tiers[t] = TL.tiers[t].filter(x => x !== k)); if (tier) TL.tiers[tier].push(k); TL.sel = null; TL.dirty = true; tlDraw(); };
@@ -1915,9 +1920,13 @@
       z.ondrop = e => { e.preventDefault(); box.classList.remove('over'); const k = e.dataTransfer.getData('text/plain'); if (k) move(k, tier); };
       z.onclick = () => { if (TL.sel) move(TL.sel, tier); };
     });
+    // cambiar el nombre de una fila (S, A, B… o cualquier texto)
+    document.querySelectorAll('#p-tl [data-lbl]').forEach(el => el.onclick = e => { e.stopPropagation(); const t = el.dataset.lbl;
+      const v = prompt('Nombre de la fila (vacío = vuelve a "' + t + '"):', TL.labels[t] || t); if (v === null) return;
+      const c = v.replace(/\s+/g, ' ').trim().slice(0, 30); if (c && c !== t) TL.labels[t] = c; else delete TL.labels[t]; TL.dirty = true; tlDraw(); });
     const rs = $('tl-reset'); if (rs) rs.onclick = () => { if (!confirm('¿Sacar a todos de los tiers?')) return; TL_T.forEach(t => TL.tiers[t] = []); TL.dirty = true; tlDraw(); };
     const sv = $('tl-save'); if (sv) sv.onclick = async () => { sv.disabled = true;
-      try { await SQC.api('/tierlist', { method:'POST', body:{ tiers: TL.tiers } }); TL.dirty = false; tlDraw(); }
+      try { await SQC.api('/tierlist', { method:'POST', body:{ tiers: TL.tiers, labels: TL.labels } }); TL.dirty = false; tlDraw(); }
       catch (e) { alert(e.message); sv.disabled = false; } };
   }
 

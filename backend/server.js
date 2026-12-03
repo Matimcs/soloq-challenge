@@ -2963,15 +2963,18 @@ app.get('/api/tierlist', auth, wrap(async (req, res) => {
   res.json({ mine: mine ? mine.data : null });
 }));
 app.post('/api/tierlist', auth, wrap(async (req, res) => {
-  const b = (req.body && req.body.tiers) || {}, data = {}, used = new Set();
-  for (const t of TIERS) data[t] = (Array.isArray(b[t]) ? b[t] : []).map(x => String(x).toLowerCase().slice(0, 60)).filter(x => /#/.test(x) && !used.has(x) && used.add(x)).slice(0, 200);
+  const { data } = tlClean(req.body && req.body.tiers, req.body && req.body.labels);
   await q('INSERT INTO tierlists (user_id, data, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (user_id) DO UPDATE SET data=$2::jsonb, updated_at=now()', [req.user.id, JSON.stringify(data)]);
   res.json({ ok: true });
 }));
 
 // Galería de tier lists publicadas (solo org)
 const TLPUB_HITS = new Map();
-const tlClean = b => { const data = {}, used = new Set(); for (const t of TIERS) data[t] = (Array.isArray((b || {})[t]) ? b[t] : []).map(x => String(x).toLowerCase().slice(0, 60)).filter(x => /#/.test(x) && !used.has(x) && used.add(x)).slice(0, 200); return { data, n: used.size }; };
+const tlClean = (b, labels) => { const data = {}, used = new Set(); for (const t of TIERS) data[t] = (Array.isArray((b || {})[t]) ? b[t] : []).map(x => String(x).toLowerCase().slice(0, 60)).filter(x => /#/.test(x) && !used.has(x) && used.add(x)).slice(0, 200);
+  // nombres de las filas (si se cambiaron "S, A, B…" por texto)
+  const lb = {}; for (const t of TIERS){ const v = String(((labels || {})[t]) || '').replace(/\s+/g, ' ').trim().slice(0, 30); if (v && v !== t) lb[t] = v; }
+  if (Object.keys(lb).length) data.labels = lb;
+  return { data, n: used.size }; };
 app.get('/api/tierlist/published', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const rows = await q('SELECT p.id, p.title, p.data, p.anonymous, p.created_at, p.user_id, u.nickname FROM tierlists_pub p LEFT JOIN users u ON u.id = p.user_id ORDER BY p.id DESC LIMIT 100');
@@ -2979,7 +2982,7 @@ app.get('/api/tierlist/published', auth, wrap(async (req, res) => {
 }));
 app.post('/api/tierlist/publish', auth, wrap(async (req, res) => {
   const title = String((req.body && req.body.title) || '').trim().slice(0, 80) || 'Tier list';
-  const { data, n } = tlClean(req.body && req.body.tiers); if (n < 2) return res.status(400).json({ error: 'Pon al menos 2 jugadores en los tiers antes de publicar' });
+  const { data, n } = tlClean(req.body && req.body.tiers, req.body && req.body.labels); if (n < 2) return res.status(400).json({ error: 'Pon al menos 2 jugadores en los tiers antes de publicar' });
   const now = Date.now(), hits = (TLPUB_HITS.get(req.user.id) || []).filter(t => now - t < 30 * 60 * 1000);
   if (hits.length >= 3) return res.status(429).json({ error: 'Máximo 3 tier lists publicadas cada 30 minutos' });
   hits.push(now); TLPUB_HITS.set(req.user.id, hits);
