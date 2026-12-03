@@ -1891,23 +1891,23 @@
       const tierOf = a => a >= 4.5 ? 'S' : a >= 3.5 ? 'A' : a >= 2.5 ? 'B' : a >= 1.5 ? 'C' : 'D', buckets = {}; TL_T.forEach(t => buckets[t] = []);
       (TL.community || []).forEach(c => { if (byKey[c.key]) buckets[tierOf(c.avg)].push(c); });
       rows = TL_T.map(t => `<div class="tl-row"><div class="tl-lbl" style="background:${TL_COL[t]}">${t}</div><div class="tl-zone">${buckets[t].map(c => tlCard(byKey[c.key], `<span class="tl-avg">${c.avg.toFixed(1)} · ${c.n} voto${c.n === 1 ? '' : 's'}</span>`)).join('')}</div></div>`).join('');
-      if (!TL.voters) rows = '<div class="fv-note">Nadie ha guardado su tier list todavía.</div>';
+      if (!TL.voters) rows = '<div class="fv-note">Nadie ha publicado una tier list todavía.</div>';
     } else {
       const placed = new Set(TL_T.flatMap(t => TL.tiers[t]));
       rows = TL_T.map(t => `<div class="tl-row" data-tier="${t}"><div class="tl-lbl" style="background:${TL_COL[t]}">${t}</div><div class="tl-zone" data-tier="${t}">${TL.tiers[t].map(k => byKey[k] ? tlCard(byKey[k]) : '').join('')}</div></div>`).join('');
       pool = `<div class="fv-note" style="margin:12px 0 6px">Sin clasificar (${TL.players.filter(p => !placed.has(p.key)).length}) — arrastra a cada uno a su tier, o tócalo y luego toca la fila.</div><div class="tl-pool" data-tier="">${TL.players.filter(p => !placed.has(p.key)).map(p => tlCard(p)).join('')}</div>`;
     }
-    $('p-tl').innerHTML = `<div class="card"><h3>Tier list de la org</h3><div class="fv-note" style="margin:4px 0 12px">Arma tu tier list con todos los integrantes. "Comunidad" muestra el promedio de las tier lists guardadas (cada una es anónima).</div>${bar}${rows}${pool}</div>`;
+    $('p-tl').innerHTML = `<div class="card"><h3>Tier list de la org</h3><div class="fv-note" style="margin:4px 0 12px">Arma tu tier list con todos los integrantes. "Guardar" la deja solo para ti, para seguirla después. "Publicar" la comparte; "Comunidad" es el promedio de las publicadas (la última de cada uno).</div>${bar}${rows}${pool}</div>`;
     document.querySelectorAll('[data-tlv]').forEach(b => b.onclick = async () => { TL.view = b.dataset.tlv; TL.sel = null; tlDraw();
       if (TL.view === 'pub'){ try { TL.pub = await SQC.api('/tierlist/published'); } catch (e) { TL.pub = { list: [] }; } tlDraw(); } });
     document.querySelectorAll('[data-tldel]').forEach(b => b.onclick = async () => { if (!confirm('¿Borrar esta tier list publicada?')) return;
-      try { await SQC.api('/tierlist/published/' + b.dataset.tldel + '/delete', { method:'POST' }); TL.pub = await SQC.api('/tierlist/published'); tlDraw(); } catch (e) { alert(e.message); } });
+      try { await SQC.api('/tierlist/published/' + b.dataset.tldel + '/delete', { method:'POST' }); TL.pub = await SQC.api('/tierlist/published'); const cd = await SQC.api('/tierlist'); TL.community = cd.community; TL.voters = cd.voters; tlDraw(); } catch (e) { alert(e.message); } });
     if (TL.view !== 'mine') return;
     const po = $('tl-pubopen'); if (po) po.onclick = () => { TL.pubForm = !TL.pubForm; tlDraw(); const ti = $('tl-title'); if (ti) ti.focus(); };
     const pc = $('tl-pubcancel'); if (pc) pc.onclick = () => { TL.pubForm = false; tlDraw(); };
     const pb = $('tl-pub'); if (pb) pb.onclick = async () => { pb.disabled = true;
       try { await SQC.api('/tierlist/publish', { method:'POST', body:{ tiers: TL.tiers, title: $('tl-title').value.trim(), anonymous: $('tl-anon').checked } });
-        TL.pubForm = false; TL.view = 'pub'; TL.pub = await SQC.api('/tierlist/published'); tlDraw(); }
+        TL.pubForm = false; TL.view = 'pub'; TL.pub = await SQC.api('/tierlist/published'); const cd = await SQC.api('/tierlist'); TL.community = cd.community; TL.voters = cd.voters; tlDraw(); }
       catch (e) { alert(e.message); pb.disabled = false; } };
     const move = (k, tier) => { TL_T.forEach(t => TL.tiers[t] = TL.tiers[t].filter(x => x !== k)); if (tier) TL.tiers[tier].push(k); TL.sel = null; TL.dirty = true; tlDraw(); };
     document.querySelectorAll('#p-tl .tl-p').forEach(el => {
@@ -1941,7 +1941,7 @@
         <div class="fv-note" style="margin:4px 0 10px">Nadie ve quién escribió qué. Sin datos personales ni ataques.</div>
         <textarea id="cf-text" maxlength="600" placeholder="Confieso que…">${esc(draft)}</textarea>
         <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><span class="fv-note" id="cf-n">${draft.length}/600</span><span class="fv-err" id="cf-err" style="flex:1"></span><button class="fv-btn pri" id="cf-send">Publicar anónimo</button></div></div>
-      ${d.list.length ? d.list.map(c => `<div class="cf-item"><p>${esc(c.text)}</p><div class="m"><span>#${c.id} · ${cfAgo(c.at)}</span>${c.mine ? '<span>· tuya</span>' : ''}${(d.admin || c.mine) ? `<button data-cfdel="${c.id}">Borrar</button>` : ''}</div></div>`).join('') : '<div class="fv-note">Todavía no hay confesiones. Sé el primero.</div>'}`;
+      ${d.list.length ? d.list.map(c => `<div class="cf-item"><p>${esc(c.text)}</p><div class="m"><span>#${c.id} · ${cfAgo(c.at)}</span>${c.mine ? '<span style="margin-left:auto">tuya</span>' : ''}${(d.admin || c.mine) ? `<button data-cfdel="${c.id}" ${c.mine ? 'style="margin-left:0"' : ''}>Borrar</button>` : ''}</div></div>`).join('') : '<div class="fv-note">Todavía no hay confesiones. Sé el primero.</div>'}`;
     $('cf-text').oninput = e => { $('cf-n').textContent = e.target.value.length + '/600'; };
     $('cf-send').onclick = async () => { const t = $('cf-text').value.trim(); if (t.length < 3) return;
       $('cf-send').disabled = true;
