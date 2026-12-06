@@ -3,6 +3,7 @@
 <head>
 <script src="auth-fetch.js"></script>
 <meta charset="utf-8" />
+<script>/* Pestañas de la org al instante (antes de dibujar): con sesión guardada y cuenta no externa. api.js lo confirma después. */(function(){try{var d=document.documentElement,u=JSON.parse(localStorage.getItem('sqc_user')||'null');if(localStorage.getItem('sqc_token')&&u&&u.external!==true)d.classList.add('sqc-org');if(localStorage.getItem('sqc_captain')==='1')d.classList.add('sqc-captain');var s=document.createElement('style');s.textContent='html:not(.sqc-org) .sqc-org-only{display:none!important}';document.head.appendChild(s);}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SoloQ Challenge — Normas</title>
 <style>
@@ -169,7 +170,7 @@
     <div class="note sqc-org-only">Las Blue Shells se lanzan y entregan de verdad entre jugadores. Cooldowns y verificación gestionados por la organización.</div>
   </main>
 
-<script src="api.js?v=20261126"></script>
+<script src="api.js?v=20261206"></script>
 <script>
   const CASTIGOS = [
     ['Sin tus 3 campeones más jugados','sin-3-campeones',17],

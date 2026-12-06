@@ -3,6 +3,7 @@
 <head>
 <script src="auth-fetch.js"></script>
 <meta charset="utf-8" />
+<script>/* Pestañas de la org al instante (antes de dibujar): con sesión guardada y cuenta no externa. api.js lo confirma después. */(function(){try{var d=document.documentElement,u=JSON.parse(localStorage.getItem('sqc_user')||'null');if(localStorage.getItem('sqc_token')&&u&&u.external!==true)d.classList.add('sqc-org');if(localStorage.getItem('sqc_captain')==='1')d.classList.add('sqc-captain');var s=document.createElement('style');s.textContent='html:not(.sqc-org) .sqc-org-only{display:none!important}';document.head.appendChild(s);}catch(e){}})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SoloQ Challenge — Herramientas</title>
 <style>
@@ -626,30 +627,30 @@
     <h1 id="h-tools">Herramientas</h1>
     <div id="h-ranked"><h1>Ranked</h1><div class="sub">Cola 5v5 interna con su propio ranking: pick y ban por turnos, partidas personalizadas y resultado automático con el overlay.</div></div>
     <div class="sub" id="h-tools-sub">Organiza un 5v5 con equipos parejos, juega subastas y SoloQdle, y compara el rendimiento de los jugadores.</div>
-    <style>html.ranked-page #h-tools-sub{ display:none; }</style>
+    <style>html.ranked-page #h-tools-sub{ display:none; } html:not(.sqc-captain) #tab-eq{ display:none; }</style>
 
     <div class="tabs">
       <button class="tab" data-t="rk">RANKED</button>
-      <button class="tab" data-t="eq" id="tab-eq" style="display:none" title="Historial de scrims y torneos del equipo">EQUIPO</button>
-      <button class="tab" data-t="analisis">ANÁLISIS</button>
+      <button class="tab" data-t="eq" id="tab-eq" title="Historial de scrims y torneos del equipo">EQUIPO</button>
+      <button class="tab active" data-t="analisis">ANÁLISIS</button>
       <button class="tab sqc-org-only" data-t="rv">RIVALES</button>
       <button class="tab sqc-org-only" data-t="tl">TIER LIST</button>
       <button class="tab sqc-org-only" data-t="cf">CONFESIONES</button>
       <button class="tab" data-t="dle">SOLOQDLE</button>
       <button class="tab" data-t="sb">SUBASTA</button>
-      <button class="tab active" data-t="fv">5V5</button>
+      <button class="tab" data-t="fv">5V5</button>
       <button class="tab sqc-org-only" data-t="bs">BLUE SHELLS</button>
       <button class="tab" data-t="ln">LINKS</button>
     </div>
 
-    <div class="panel active" id="p-fv"><div class="loading">Cargando sala…</div></div>
+    <div class="panel" id="p-fv"><div class="loading">Cargando sala…</div></div>
     <div class="panel" id="p-ln"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-eq"><iframe id="eq-frame" title="Equipo" class="dle-frame" loading="lazy"></iframe></div>
     <div class="panel" id="p-bs"><iframe id="bs-frame" title="Blue Shells" class="dle-frame" loading="lazy" allow="microphone; autoplay"></iframe></div>
     <div class="panel" id="p-dle"><iframe id="dle-frame" title="SoloQdle" class="dle-frame" loading="lazy"></iframe></div>
     <div class="panel" id="p-sb"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-rk"><div class="loading">Cargando Ranked…</div></div>
-    <div class="panel" id="p-analisis"><div class="loading">Cargando…</div></div>
+    <div class="panel active" id="p-analisis"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-tl"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-cf"><div class="loading">Cargando…</div></div>
     <div class="panel" id="p-rv">
@@ -664,7 +665,7 @@
 
 <script src="players.js"></script>
 <script src="sfx.js?v=20261127"></script>
-<script src="api.js?v=20261126"></script>
+<script src="api.js?v=20261206"></script>
 <script>
   const $ = id => document.getElementById(id);
   const esc = s => (s==null?'':String(s)).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -673,7 +674,7 @@
   if (window.SQC && SQC.mountNav) SQC.mountNav();
 
   // ---- Tabs ----
-  let CUR_TAB = 'fv';
+  let CUR_TAB = 'analisis';
   function showTab(t){
     CUR_TAB = t;
     document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.t === t));
@@ -2025,13 +2026,15 @@
   if (!window.RANKED_PAGE && (h0 === 'rk' || h0 === 'ranked')) location.replace('ranked.html');
   if (window.RANKED_PAGE){ document.title = 'SoloQ Challenge — Ranked';
     document.querySelectorAll('.nav-pill a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === 'ranked.html')); }
-  if (window.RANKED_PAGE) showTab('rk'); else  showTab(h0 === 'analisis' ? 'analisis' : (h0 === 'soloqdle' || h0 === 'dle') ? 'dle' : (h0 === 'blueshells' || h0 === 'bs') ? 'bs' : (h0 === 'equipo' || h0 === 'eq') ? 'eq' : (h0 === 'rivales' || h0 === 'rv') ? 'rv' : (h0 === 'tierlist' || h0 === 'tl') ? 'tl' : (h0 === 'confesiones' || h0 === 'cf') ? 'cf' : (h0 === 'links' || h0 === 'ln') ? 'ln' : (h0 === 'sb' || h0 === 'subasta' || SBC.room) ? 'sb' : 'fv');
+  if (window.RANKED_PAGE) showTab('rk'); else  showTab(h0 === 'analisis' ? 'analisis' : (h0 === 'soloqdle' || h0 === 'dle') ? 'dle' : (h0 === 'blueshells' || h0 === 'bs') ? 'bs' : (h0 === 'equipo' || h0 === 'eq') ? 'eq' : (h0 === 'rivales' || h0 === 'rv') ? 'rv' : (h0 === 'tierlist' || h0 === 'tl') ? 'tl' : (h0 === 'confesiones' || h0 === 'cf') ? 'cf' : (h0 === 'links' || h0 === 'ln') ? 'ln' : (h0 === 'sb' || h0 === 'subasta' || SBC.room) ? 'sb' : (h0 === 'fv' || h0 === '5v5' || FVC.room) ? 'fv' : 'analisis');
   // Blue Shells: por ahora solo para la org (si alguien de afuera entra por #blueshells, lo manda al Análisis).
   if (!window.RANKED_PAGE && window.SQC && CUR_TAB === 'bs') SQC.me().then(u => { if (!u || u.external) showTab('analisis'); });
 
   // Pestaña EQUIPO: solo si eres capitán de algún equipo o admin
   (async function(){ try { if (!(window.SQC && SQC.token && SQC.token()) || window.RANKED_PAGE) return; const r = await SQC.api('/team/me');
-    if (r && r.teams && r.teams.length){ $('tab-eq').style.display = ''; if ((location.hash || '') === '#equipo') showTab('eq'); } } catch (e) {} })();
+    const cap = !!(r && r.teams && r.teams.length); try { localStorage.setItem('sqc_captain', cap ? '1' : '0'); } catch (e) {}
+    document.documentElement.classList.toggle('sqc-captain', cap);
+    if (cap && (location.hash || '') === '#equipo') showTab('eq'); } catch (e) {} })();
 </script>
 </body>
 </html>
