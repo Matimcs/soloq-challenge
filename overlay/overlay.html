@@ -134,7 +134,7 @@
     if (tagged.length){
       gn.style.display = 'flex';
       gn.innerHTML = `<span class="lbl">🎬 Etiquetados:</span> ` +
-        tagged.map(t => `<span class="${t.ally?'ally':'enemy'}">${t.name} <b>(${t.tag})</b>${t.ally?' (aliado)':' (rival)'}</span>`).join(', ');
+        tagged.map(t => `<span class="${t.ally?'ally':'enemy'}">${t.name}${t.champ ? ' · ' + t.champ : ''} <b>(${t.tag})</b>${t.ally?' (aliado)':' (rival)'}</span>`).join(', ');
     } else gn.style.display = 'none';
 
     renderRight();

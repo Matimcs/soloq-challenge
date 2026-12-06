@@ -839,8 +839,8 @@ async function poll(){
             payload.taggedInGame = all
               .filter(p => { const r = ridOf(p); return r && r !== meId && (playerTags[r] || sbPlayers[sbK(r)]); })
               .map(p => { const r = ridOf(p), sb = sbPlayers[sbK(r)], live = sb && sbLive.gid === gidNow ? sbLive.data[sbK(r)] : null;
-                const tag = sb ? 'SoloBoom' + (live ? (live.platform === 'kick' ? ' · 🟢 en vivo en Kick' : ' · 🟣 en vivo en Twitch') : '') : (TAG_LABEL[playerTags[r]] || playerTags[r]);
-                return { name: (sb && sb.n) || (p.riotId || p.summonerName || '').split('#')[0], tag, ally: myTeam != null && p.team === myTeam }; });
+                const tag = sb ? 'SoloBoom' + (live ? (live.platform === 'kick' ? ' · 🟢 Kick' : ' · 🟣 Twitch') : '') : (TAG_LABEL[playerTags[r]] || playerTags[r]);
+                return { name: (sb && sb.n) || (p.riotId || p.summonerName || '').split('#')[0], champ: p.championName || null, tag, ally: myTeam != null && p.team === myTeam }; });   // champ: con qué campeón está en tu partida
           }
         } catch {}
       }
