@@ -874,7 +874,7 @@ function rankText(entry) {
   for (const [puuid, store] of Object.entries(matchStore)){
     const t = trackedByPuuid.get(puuid); if (!t) continue;
     for (const g of (store.games || [])){
-      if (!g.id) continue;
+      if (!g.id || g.remake) continue;   // remakes: la página de Encuentros no las muestra (dejaban el contador pegado en 1)
       (byMatch[g.id] = byMatch[g.id] || []).push({ nm:t.nm, rid:t.rid, win:!!g.win, champ:g.champ || null, end:g.end || 0 });
     }
   }
