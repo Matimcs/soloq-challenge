@@ -884,6 +884,8 @@ function rankText(entry) {
     for (const p of ps){ if (!seen.has(p.rid)){ seen.add(p.rid); uniq.push(p); } }
     if (uniq.length >= 2) encounterStore[id] = { id, end: Math.max(...uniq.map(p=>p.end||0)), players: uniq };
   }
+  // remakes que ya estaban guardadas en el historial de encuentros: se sacan (la página no las muestra)
+  for (const st of Object.values(matchStore)) for (const g of (st.games || [])) if (g.remake && g.id) delete encounterStore[g.id];
   const encList = Object.values(encounterStore).sort((a,b)=>(b.end||0)-(a.end||0)).slice(0, 60);
   for (const k in encounterStore) delete encounterStore[k];
   encList.forEach(e => { encounterStore[e.id] = e; });
