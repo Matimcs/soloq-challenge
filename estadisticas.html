@@ -161,6 +161,7 @@
   .sb-kpi{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
   .sb-kpi b{ display:block; font-size:26px; } .sb-kpi span{ font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--muted-2); }
   .sb-kpi .g{ color:#34d399; } .sb-kpi .r{ color:#fb7185; }
+  .sb-scroll{ max-height:340px; overflow-y:auto; padding-right:4px; }
   .sb-two{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
   .sb-tag{ font-size:9.5px; font-weight:800; color:#fff; background:linear-gradient(90deg,#ff5a1f,#ff2d6f); border-radius:5px; padding:1px 6px; }
   .sb-g{ display:grid; grid-template-columns:4px 1fr; background:var(--panel); border:1px solid var(--line); border-radius:11px; overflow:hidden; margin-bottom:6px; }
@@ -696,12 +697,12 @@
         <div class="sb-kpi"><b>${d.players}</b><span>jugadores de SoloBoom (LAS)</span></div>
       </div>
       <div class="sb-two">
-        <div class="card"><h3>NOSOTROS CONTRA / CON SOLOBOOM</h3><div class="cap">Récord de cada jugador de la org</div>
+        <div class="card"><h3>NOSOTROS CONTRA / CON SOLOBOOM</h3><div class="cap">Récord de cada jugador de la org</div><div class="sb-scroll">
           ${d.byOrg.map(b => `<div class="rowl"><div style="flex:1"><div class="nm">${esc(b.nick)}</div></div>
-            <div class="games">Contra ${b.vw}V ${b.vl}D${b.vw + b.vl ? ' · ' + sbPct(b.vw, b.vw + b.vl) + '%' : ''}<br>Con ${b.ww}V ${b.wl}D${b.ww + b.wl ? ' · ' + sbPct(b.ww, b.ww + b.wl) + '%' : ''}</div></div>`).join('')}</div>
-        <div class="card"><h3>JUGADORES DE SOLOBOOM MÁS CRUZADOS</h3><div class="cap">Récord de la org contra / con cada uno</div>
+            <div class="games">Contra ${b.vw}V ${b.vl}D${b.vw + b.vl ? ' · ' + sbPct(b.vw, b.vw + b.vl) + '%' : ''}<br>Con ${b.ww}V ${b.wl}D${b.ww + b.wl ? ' · ' + sbPct(b.ww, b.ww + b.wl) + '%' : ''}</div></div>`).join('')}</div></div>
+        <div class="card"><h3>JUGADORES DE SOLOBOOM MÁS CRUZADOS</h3><div class="cap">Récord de la org contra / con cada uno</div><div class="sb-scroll">
           ${d.bySb.map(b => `<div class="rowl"><div style="flex:1"><div class="nm">${sbProf(b)}</div><div class="games">${esc(b.rid)}</div></div>
-            <div class="games">${b.vs ? `Contra: org ${b.orgW}V ${b.vs - b.orgW}D` : ''}${b.vs && b.with ? '<br>' : ''}${b.with ? `Con: ${b.withW}V ${b.with - b.withW}D` : ''}</div></div>`).join('')}</div>
+            <div class="games">${b.vs ? `Contra: org ${b.orgW}V ${b.vs - b.orgW}D` : ''}${b.vs && b.with ? '<br>' : ''}${b.with ? `Con: ${b.withW}V ${b.with - b.withW}D` : ''}</div></div>`).join('')}</div></div>
       </div>
       <div class="card"><h3>HISTORIAL (${gl.length})</h3>
         <div class="sb-flt"><button class="${SBF === 'all' ? 'on' : ''}" data-sbf="all">Todas</button><button class="${SBF === 'vs' ? 'on' : ''}" data-sbf="vs">Contra</button><button class="${SBF === 'with' ? 'on' : ''}" data-sbf="with">Con</button></div>
