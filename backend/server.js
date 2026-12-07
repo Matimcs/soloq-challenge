@@ -1316,6 +1316,24 @@ app.get('/api/ficha/:riotid', wrap(async (req,res) => {
 
 // El overlay (exe) reporta el rango/estado del jugador (obtenido GRATIS del cliente vía LCU)
 // para que el runner de la nube NO tenga que gastar llamadas a la Riot API por ese jugador.
+// Ranking del panel del overlay (Alt+X): como "1 cuenta" de la web, la MEJOR cuenta de cada jugador (main o smurf),
+// con el nick del dueño. De las smurfs NO se manda el Riot ID (no se delata qué cuenta es de quién). Caché 60 s.
+const OV_RANK = { at: 0, data: null };
+app.get('/api/overlay/ranking', wrap(async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60');
+  if (OV_RANK.data && Date.now() - OV_RANK.at < 60000) return res.json(OV_RANK.data);
+  const nr = v => String(v || '').toLowerCase().replace(/\s+/g, ''), owner = {}, nick = {};
+  for (const u of await q("SELECT id, nickname, riotid FROM users WHERE coalesce(riotid,'') <> ''")){ owner[nr(u.riotid)] = 'u' + u.id; nick['u' + u.id] = u.nickname; }
+  for (const x of await q("SELECT user_id, riotid FROM smurfs")) owner[nr(x.riotid)] = 'u' + x.user_id;
+  try { for (const l of await q('SELECT smurf_riotid, main_riotid FROM smurf_links')){ const o = owner[nr(l.main_riotid)] || 'r:' + nr(l.main_riotid); owner[nr(l.smurf_riotid)] = o; if (!nick[o]) nick[o] = String(l.main_riotid).split('#')[0]; } } catch {}
+  const snap = liveSnapshot(), best = new Map();
+  for (const p of (snap.players || [])){ const o = owner[nr(p.rid)] || 'r:' + nr(p.rid), b = best.get(o);
+    if (!b || (absLPof(p.tier, p.div, p.lp) || 0) > (absLPof(b.tier, b.div, b.lp) || 0)) best.set(o, { ...p, _o: o }); }
+  const players = [...best.values()].sort((a, b) => (absLPof(b.tier, b.div, b.lp) || 0) - (absLPof(a.tier, a.div, a.lp) || 0))
+    .map(p => ({ nm: nick[p._o] || p.nm, rid: isSmurf(p.rid) ? null : p.rid, tier: p.tier, div: p.div, lp: p.lp, w: p.w, l: p.l, form: p.form || [] }));
+  OV_RANK.data = { players, updatedAt: snap.updatedAt || null }; OV_RANK.at = Date.now();
+  res.json(OV_RANK.data);
+}));
 app.post('/api/overlay/report', wrap(async (req,res) => {
   const b = req.body || {};
   const riotid = (b.riotid || '').trim();

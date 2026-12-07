@@ -602,7 +602,11 @@ ipcMain.on('reset-pos', () => {
 ipcMain.handle('get-settings', () => settings);
 ipcMain.handle('get-version', () => { try { return app.getVersion(); } catch { return '?'; } });
 // Ranking para el panel (Alt+X): el mismo players.json que usa la web, ya ordenado. me = tu cuenta (se resalta).
-ipcMain.handle('get-ranking', async () => { await refreshRoster(); return { players: (rosterCache && rosterCache.players) || [], updatedAt: rosterCache && rosterCache.updatedAt, me: myRidForShells || null, site: BACKEND }; });
+ipcMain.handle('get-ranking', async () => { await refreshRoster();
+  // ranking "1 cuenta" (mejor cuenta de cada jugador, smurfs incluidas); si falla, el público (solo mains)
+  let rk = null; try { const r = await fetch(`${BACKEND}/api/overlay/ranking`); if (r.ok) rk = await r.json(); } catch {}
+  if (rk && Array.isArray(rk.players) && rk.players.length) return { players: rk.players, updatedAt: rk.updatedAt, me: myRidForShells || null, site: BACKEND };
+  return { players: (rosterCache && rosterCache.players) || [], updatedAt: rosterCache && rosterCache.updatedAt, me: myRidForShells || null, site: BACKEND }; });
 ipcMain.on('open-site', () => { try { shell.openExternal(BACKEND); } catch {} });
 ipcMain.on('open-app-folder', () => { try { shell.openPath(path.dirname(app.getPath('exe'))); } catch {} });   // carpeta donde está instalado el overlay   // "Abrir la web" → navegador del jugador
 ipcMain.on('check-updates', () => checkUpdates(true));   // botón "Buscar actualizaciones" del panel
