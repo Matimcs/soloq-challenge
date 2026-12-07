@@ -172,7 +172,9 @@
   .sb-g .who{ display:inline-flex; align-items:center; gap:5px; } .sb-g .who img{ width:22px; height:22px; border-radius:5px; }
   .sb-g .lbl{ font-size:10px; font-weight:800; letter-spacing:.05em; color:var(--muted-2); text-transform:uppercase; }
   .sb-g .meta{ margin-left:auto; color:var(--muted-2); white-space:nowrap; } .sb-g .meta a{ color:var(--accent); }
-  .sb-flt{ display:flex; gap:6px; margin:2px 0 10px; } .sb-flt button{ font-family:inherit; font-size:12px; font-weight:700; padding:5px 11px; border-radius:8px; background:var(--panel-2,#151821); border:1px solid var(--line); color:var(--text); cursor:pointer; }
+  .sb-flt{ display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 10px; align-items:center; }
+  .sb-q{ flex:1 1 200px; min-width:160px; margin-left:auto; background:var(--panel-2,#151821); border:1px solid var(--line); border-radius:8px; color:var(--text); font-family:inherit; font-size:12.5px; padding:6px 10px; outline:none; }
+  .sb-q:focus{ border-color:var(--accent); } .sb-flt button{ font-family:inherit; font-size:12px; font-weight:700; padding:5px 11px; border-radius:8px; background:var(--panel-2,#151821); border:1px solid var(--line); color:var(--text); cursor:pointer; }
   .sb-flt button.on{ background:var(--accent); color:#000; border-color:var(--accent); }
   @media (max-width:760px){ .sb-kpis{ grid-template-columns:repeat(2,1fr); } .sb-two{ grid-template-columns:1fr; } .sb-g .meta{ margin-left:0; } }
   .empty{ color:var(--muted); font-size:14px; text-align:center; padding:40px 0; }
@@ -669,7 +671,7 @@
   // ---- EQUIPOS (sinergia) ----
   let TEAM_STATS = null;
   // ---- SOLOBOOM: la org con y contra jugadores del torneo SoloBoom ----
-  let SBS = null, SBF = 'all';
+  let SBS = null, SBF = 'all', SBQ = '';   // SBQ: búsqueda por jugador en el historial
   const sbPct = (w, n) => n ? Math.round(w / n * 100) : 0;
   const sbDDV = (window.SQC_DATA && window.SQC_DATA.ddragonVersion) || '16.15.1';
   const sbChamp = c => c ? `<img src="https://ddragon.leagueoflegends.com/cdn/${sbDDV}/img/champion/${({FiddleSticks:'Fiddlesticks'})[c] || c}.png" alt="" loading="lazy" title="${esc(c)}">` : '';
@@ -687,7 +689,6 @@
   function drawSoloboom(){
     const d = SBS, vn = d.vs.w + d.vs.l, wn = d.with.w + d.with.l;
     if (!d.games){ $('p-soloboom').innerHTML = `<div class="empty">Todavía nadie de la org se ha cruzado con alguno de los ${d.players} jugadores de SoloBoom.</div>`; return; }
-    const gl = d.list.filter(g => SBF === 'all' || (SBF === 'vs' ? g.enemies.length : g.allies.length));
     const side = (lbl, ps, sb) => ps.length ? `<span class="side"><span class="lbl">${lbl}</span>${ps.map(p => `<span class="who">${sbChamp(p.champ)}<b>${sb ? sbProf(p) : esc(p.nick)}</b> ${sbKda(p)}</span>`).join('')}</span>` : '';
     $('p-soloboom').innerHTML = `
       <div class="sb-kpis">
@@ -704,14 +705,26 @@
           ${d.bySb.map(b => `<div class="rowl"><div style="flex:1"><div class="nm">${sbProf(b)}</div><div class="games">${esc(b.rid)}</div></div>
             <div class="games">${b.vs ? `Contra: org ${b.orgW}V ${b.vs - b.orgW}D` : ''}${b.vs && b.with ? '<br>' : ''}${b.with ? `Con: ${b.withW}V ${b.with - b.withW}D` : ''}</div></div>`).join('')}</div></div>
       </div>
-      <div class="card"><h3>HISTORIAL (${gl.length})</h3>
-        <div class="sb-flt"><button class="${SBF === 'all' ? 'on' : ''}" data-sbf="all">Todas</button><button class="${SBF === 'vs' ? 'on' : ''}" data-sbf="vs">Contra</button><button class="${SBF === 'with' ? 'on' : ''}" data-sbf="with">Con</button></div>
-        ${gl.map(g => `<div class="sb-g ${g.orgWin ? 'w' : g.mitig ? 'mit' : ''}"><i></i><div class="in">
+      <div class="card"><h3>HISTORIAL (<span id="sb-hn">0</span>)</h3>
+        <div class="sb-flt"><button class="${SBF === 'all' ? 'on' : ''}" data-sbf="all">Todas</button><button class="${SBF === 'vs' ? 'on' : ''}" data-sbf="vs">Contra</button><button class="${SBF === 'with' ? 'on' : ''}" data-sbf="with">Con</button>
+          <input type="search" id="sb-q" class="sb-q" placeholder="Buscar jugador (org o SoloBoom)…" value="${esc(SBQ)}" autocomplete="off"></div>
+        <div id="sb-hist"></div>
+      </div>`;
+    // historial: se redibuja solo esta parte al buscar (el cuadro de búsqueda no pierde el foco)
+    const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    function drawHist(){
+      const q = norm(SBQ.trim());
+      const gl = d.list.filter(g => (SBF === 'all' || (SBF === 'vs' ? g.enemies.length : g.allies.length))
+        && (!q || [...g.org.map(p => p.nick), ...g.allies.flatMap(p => [p.name, p.rid]), ...g.enemies.flatMap(p => [p.name, p.rid])].some(x => norm(x).includes(q))));
+      $('sb-hn').textContent = gl.length;
+      $('sb-hist').innerHTML = gl.map(g => `<div class="sb-g ${g.orgWin ? 'w' : g.mitig ? 'mit' : ''}"><i></i><div class="in">
           <span class="res" ${g.mitig ? 'title="0 LP (compañero AFK o partida terminada por conducta disruptiva): no cuenta como derrota"' : ''}>${g.orgWin ? 'Victoria' : g.mitig ? 'Derrota mitigada' : 'Derrota'}</span>
           ${side('Org', g.org, false)}${side('Con', g.allies, true)}${side('Contra', g.enemies, true)}
           <span class="meta">${fdate(g.end)} · ${Math.round((g.dur || 0) / 60)} min · <a href="https://www.leagueofgraphs.com/match/las/${String(g.id).split('_')[1]}" target="_blank" rel="noopener">Ver ↗</a></span>
-        </div></div>`).join('') || '<div class="empty">Sin partidas en este filtro.</div>'}
-      </div>`;
+        </div></div>`).join('') || `<div class="empty">${q ? 'Ninguna partida con ese jugador.' : 'Sin partidas en este filtro.'}</div>`;
+    }
+    drawHist();
+    $('sb-q').oninput = e => { SBQ = e.target.value; drawHist(); };
     document.querySelectorAll('[data-sbf]').forEach(b => b.onclick = () => { SBF = b.dataset.sbf; drawSoloboom(); });
   }
   async function loadTeamStats(){
