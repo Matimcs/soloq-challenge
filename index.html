@@ -2283,7 +2283,7 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
   let org = false; if (tok && window.SQC){ try { const u = await SQC.me(); org = !!(u && !u.external); } catch (e) {} }
   if (org) initMaio(); else if (!done) initInvite();
 })();
-/* ===== Popup (solo org): Maio#Fidd (SionAntisionista) vs Maio#BARD (Maio), los dos de support ===== */
+/* ===== Popup (solo org): la cuenta más alta de SionAntisionista vs Maio#BARD (Maio) ===== */
 function initMaio(){
   const box = document.getElementById('pat-popup'); if (!box) return;
   const COOLDOWN = 10 * 60 * 1000, KEY = 'retirateMaioAt', CLOSE_TTL = 10 * 60 * 1000, CKEY = 'retirateMaioClosed';
@@ -2299,12 +2299,13 @@ function initMaio(){
   const TN = { MASTER:'Maestro', GRANDMASTER:'Gran Maestro', CHALLENGER:'Challenger', DIAMOND:'Diamante', EMERALD:'Esmeralda', PLATINUM:'Platino', GOLD:'Oro', SILVER:'Plata', BRONZE:'Bronce', IRON:'Hierro' };
   const rank = p => `${TN[p.tier] || p.tier}${p.div ? ' ' + p.div : ''} · ${p.lp} LP`;
   function paint(){
-    const a = find('Maio#Fidd'), b = find('Maio#BARD');
+    // SionAntisionista: su cuenta MÁS ALTA (main o smurf); Maio: Maio#BARD
+    const sion = PLAYERS.filter(p => String(ownerKey(p)).toLowerCase() === 'sionantisionista'), a = sion.length ? sion.reduce((x, y) => absLPf(y) > absLPf(x) ? y : x) : find('SionAntisionista#SAS'), b = find('Maio#BARD');
     if (!a || !b){ $m('mai-msg').textContent = 'Cargando…'; return; }
     const d = absLPf(a) - absLPf(b);
-    $m('mai-msg').innerHTML = d > 0 ? `<b>SionAntisionista</b> le saca <b style="color:var(--up)">${d} LP</b> a <b>Maio</b> jugando <b>su</b> main role 🫠`
-      : d < 0 ? `<b>Maio</b> le saca <b>${-d} LP</b> a SionAntisionista en su main role… por ahora 👀`
-      : `<b>Empatados</b>: SionAntisionista y Maio, mismos LP de support 🤝`;
+    $m('mai-msg').innerHTML = d > 0 ? `<b>SionAntisionista</b> le saca <b style="color:var(--up)">${d} LP</b> a <b>Maio</b> 🫠`
+      : d < 0 ? `<b>Maio</b> le saca <b>${-d} LP</b> a SionAntisionista… por ahora 👀`
+      : `<b>Empatados</b>: SionAntisionista y Maio, mismos LP 🤝`;
     $m('mai-cmp').innerHTML = [[a, 'SionAntisionista'], [b, 'Maio']].map(([p, who]) =>
       `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.04)"><span><b>${who}</b> <span style="color:var(--muted)">${escAttr(p.rid)}</span></span><b style="white-space:nowrap">${rank(p)}</b></div>`).join('');
   }
