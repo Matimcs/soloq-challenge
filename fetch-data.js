@@ -15,6 +15,10 @@ const fs = require('fs');
 const path = require('path');
 
 const API_KEY = process.env.RIOT_API_KEY;
+// Segunda key de tracking (opcional): se usa para el RANGO de las cuentas del ranking, que es la consulta que más se repite
+// (una por cuenta por ciclo). Tiene su propio límite de peticiones. Los PUUID son distintos por key, así que el historial
+// (match-v5) y las partidas en vivo siguen con la key principal: así la base no mezcla PUUIDs.
+const API_KEY_2 = process.env.RIOT_API_KEY_2 || '';
 if (!API_KEY) { console.error('Falta RIOT_API_KEY'); process.exit(1); }
 
 const CLUSTER  = 'americas';   // account-v1
@@ -185,6 +189,8 @@ function loadJSON(f, def){ try { return JSON.parse(fs.readFileSync(f,'utf8')); }
 const MATCH_FILE = path.join(CACHE_DIR, 'matches.json');
 const ENC_FILE   = path.join(CACHE_DIR, 'encounters.json');
 const puuidCache = loadJSON(PUUID_FILE, {});   // "RiotId#TAG" -> puuid  (nunca caduca)
+const PUUID2_FILE = path.join(CACHE_DIR, 'puuids2.json');
+const puuidCache2 = loadJSON(PUUID2_FILE, {});  // "RiotId#TAG" -> puuid de la SEGUNDA key (solo para pedir el rango)
 // Purga de puuids MUERTOS: si una cuenta se renombró, su viejo Riot ID puede seguir cacheado
 // apuntando a un puuid que ya no resuelve (p.ej. AntisionistaSion#SMURF → Maio#Fidd). Ese puuid
 // muerto además choca en el dedup por-puuid y tapa a la cuenta con su nombre nuevo. Borramos toda
@@ -231,12 +237,13 @@ function movePos24h(snaps, curPos, now){
 // dejaba de actualizarse). Con { soft: true } (datos secundarios, p.ej. el rango de un rival en vivo), si Riot
 // pide esperar por el límite de peticiones NO se espera: se devuelve null y el ciclo sigue.
 let LIMITED_UNTIL = 0;   // hasta cuándo estamos en el límite de peticiones (para las consultas "soft")
+let REQ_COUNT_2 = 0;     // peticiones con la segunda key este ciclo
 async function riot(url, opts) {
   opts = opts || {};
   if (opts.soft && Date.now() < LIMITED_UNTIL) return null;
-  REQ_COUNT++;
+  if (opts.k2) REQ_COUNT_2++; else REQ_COUNT++;
   let res;
-  try { res = await fetch(url, { headers: { 'X-Riot-Token': API_KEY }, signal: AbortSignal.timeout(12000) }); }
+  try { res = await fetch(url, { headers: { 'X-Riot-Token': opts.k2 ? API_KEY_2 : API_KEY }, signal: AbortSignal.timeout(12000) }); }
   catch (e) {
     if ((opts.tries || 0) < 2){ await sleep(1000); return riot(url, { ...opts, tries: (opts.tries || 0) + 1 }); }
     throw new Error(`sin respuesta de Riot (${e.name}) @ ${url}`);
@@ -244,6 +251,7 @@ async function riot(url, opts) {
   if (res.status === 404) return null;
   if (res.status === 429) {
     const retry = Number(res.headers.get('retry-after') || 2);
+    if (opts.k2) return null;   // segunda key en su límite: quien llama vuelve a la principal (no se espera)
     LIMITED_UNTIL = Date.now() + retry * 1000;
     if (opts.soft){ console.warn(`  429 rate limit (secundario): se omite y sigue`); return null; }
     console.warn(`  429 rate limit, esperando ${retry}s...`);
@@ -412,6 +420,24 @@ async function getSoloEntry(puuid, opts) {
   }
   if (!Array.isArray(entries)) return null;
   return entries.find(e => e.queueType === 'RANKED_SOLO_5x5') || null;
+}
+
+// Rango de una cuenta del ranking: con la segunda key si está configurada (su propio límite); si falla, con la principal.
+async function getTrackedEntry(rid, puuid){
+  if (API_KEY_2 && rid){
+    try {
+      let p2 = puuidCache2[rid];
+      if (!p2){ const [name, tag] = rid.split('#');
+        const a = await riot(`https://${CLUSTER}.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`, { k2: true });
+        if (a && a.puuid){ p2 = a.puuid; puuidCache2[rid] = p2; } }
+      if (p2){
+        const plat = await regionOf(puuid);   // la región sale de la cuenta (cacheada con la key principal)
+        const entries = await riot(`https://${plat}.api.riotgames.com/lol/league/v4/entries/by-puuid/${p2}`, { k2: true });
+        if (Array.isArray(entries)) return entries.find(e => e.queueType === 'RANKED_SOLO_5x5') || null;
+      }
+    } catch (e) { if (/400/.test(String(e.message))) delete puuidCache2[rid]; }   // puuid ilegible: se vuelve a buscar
+  }
+  return getSoloEntry(puuid);
 }
 
 async function getSpectator(puuid) {
@@ -708,7 +734,7 @@ function rankText(entry) {
       let entry;
       if (repEntry) { entry = repEntry; }                                  // rango GRATIS del overlay
       else if (idle && cachedRank && Date.now() - cachedRank.at < 45 * 60 * 1000) { entry = cachedRank.entry; }   // inactiva: rango reciente en caché
-      else { entry = await getSoloEntry(puuid); await sleep(110); }
+      else { entry = await getTrackedEntry(rid, puuid); await sleep(API_KEY_2 ? 60 : 110); }
 
       let raw;
       // el overlay dice que NO está en partida: se le cree 2 de cada 3 ciclos (si se equivoca o quedó atrasado, igual se revisa a Riot)
@@ -904,6 +930,7 @@ function rankText(entry) {
   for (const k in rankStore) if (rankStore[k].at < cutoff) delete rankStore[k];
   if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR);
   fs.writeFileSync(PUUID_FILE, JSON.stringify(puuidCache));
+  try { fs.writeFileSync(PUUID2_FILE, JSON.stringify(puuidCache2)); } catch {}
   try { fs.writeFileSync(NAMECHK_FILE, JSON.stringify(nameChecked)); } catch {}
   fs.writeFileSync(RANK_FILE,  JSON.stringify(rankStore));
   fs.writeFileSync(MATCH_FILE, JSON.stringify(matchStore));
@@ -912,7 +939,7 @@ function rankText(entry) {
   fs.writeFileSync(POS_FILE, JSON.stringify(posStore));
 
   console.log(`\n✔ ${players.length} jugadores · ${liveGames.length} live games → players.json + players.js`);
-  console.log(`   Requests a Riot este ciclo: ${REQ_COUNT}`
+  console.log(`   Requests a Riot este ciclo: ${REQ_COUNT}${API_KEY_2 ? ` (+ ${REQ_COUNT_2} con la 2ª key)` : ""}`
     + ` · PUUIDs en caché: ${Object.keys(puuidCache).length}`
     + ` · rangos en caché: ${Object.keys(rankStore).length}`);
 

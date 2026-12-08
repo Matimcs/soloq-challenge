@@ -4923,7 +4923,7 @@ function startEmbeddedRunner(){
   const { spawn } = require('child_process');
   const INTERVAL = (Number(process.env.INTERVAL_SEC) || 90) * 1000;   // más frecuente = live games más frescos (ojo rate limit Riot)
   const CACHE_DIR = path.join(ROOT, 'cache');
-  const CACHE_FILES = { puuids:'puuids.json', ranks:'ranks.json', matches:'matches.json', encounters:'encounters.json', regions:'regions.json', positions:'positions.json', ddragon:'ddragon.json' };
+  const CACHE_FILES = { puuids:'puuids.json', puuids2:'puuids2.json', ranks:'ranks.json', matches:'matches.json', encounters:'encounters.json', regions:'regions.json', positions:'positions.json', ddragon:'ddragon.json' };
   // Escribe roster-extra.json (cuentas agregadas por el admin) para que fetch-data las incluya.
   const writeRoster = async () => {
     // Cuentas a trackear: mains de jugadores REGISTRADOS + sus smurfs + roster manual (admin).
@@ -5082,7 +5082,7 @@ function startEmbeddedRunner(){
         } else { await persistPlayers(); lastPlayersAt = Date.now(); }   // cada ciclo (solo si cambió): tras un reinicio se parte con el ranking de hace 1-2 min, no de hasta 20
         // El ±LP de cada partida (matches, ~65 KB) se respalda cada 5 min: en los redeploys el guardado al apagarse no alcanza a correr,
         // se perdía el LP de las partidas de las últimas horas (quedaban sin LP en el historial).
-        if (Date.now() - lastMatchesAt >= 5 * 60 * 1000){ lastMatchesAt = Date.now(); await saveCache(['matches', 'ranks', 'puuids', 'positions']); }   // + rangos: así el 1er ciclo tras un redeploy no re-pide todo a Riot (tardaba ~6 min)
+        if (Date.now() - lastMatchesAt >= 5 * 60 * 1000){ lastMatchesAt = Date.now(); await saveCache(['matches', 'ranks', 'puuids', 'puuids2', 'positions']); }   // + rangos: así el 1er ciclo tras un redeploy no re-pide todo a Riot (tardaba ~6 min)
         // Récord de LP: sube el peak_abs de cada cuenta si su LP actual lo supera (batch en un solo statement).
         try {
           const pls = (liveData.players || []).map(pl => ({ rid:(pl.rid||'').toLowerCase(), abs:absLPof(pl.tier, pl.div, pl.lp), tier: pl.tier || null })).filter(x => x.rid && x.abs != null);
