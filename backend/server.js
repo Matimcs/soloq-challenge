@@ -5016,10 +5016,13 @@ function startEmbeddedRunner(){
   };
   // Un ciclo del tracker nunca puede durar más de RUN_MAX_MS: antes, si quedaba colgado, el ranking (y las
   // partidas en vivo) se congelaban hasta el próximo reinicio.
-  const RUN_MAX_MS = (Number(process.env.RUN_MAX_MIN) || 15) * 60 * 1000;
+  // Normal: 8 min (un ciclo dura 1-3). El primero tras un reinicio puede tardar más (re-pide datos a Riot): 15 min.
+  const RUN_MAX_MS = (Number(process.env.RUN_MAX_MIN) || 8) * 60 * 1000, RUN_MAX_FIRST_MS = 15 * 60 * 1000;
+  let runCount = 0;
   const runOnce = () => new Promise(res => {
+    const lim = runCount++ === 0 ? Math.max(RUN_MAX_MS, RUN_MAX_FIRST_MS) : RUN_MAX_MS;
     const p = spawn(process.execPath, [path.join(ROOT, 'fetch-data.js')], { cwd: ROOT, env: process.env, stdio: 'inherit' });
-    const kill = setTimeout(() => { console.warn('⚠ ciclo del tracker excedió ' + (RUN_MAX_MS / 60000) + ' min: se corta'); try { p.kill('SIGKILL'); } catch {} }, RUN_MAX_MS);
+    const kill = setTimeout(() => { console.warn('⚠ ciclo del tracker excedió ' + (lim / 60000) + ' min: se corta'); try { p.kill('SIGKILL'); } catch {} }, lim);
     const done = () => { clearTimeout(kill); res(); };
     p.on('exit', done); p.on('error', done);
   });
