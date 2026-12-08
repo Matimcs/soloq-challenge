@@ -5079,7 +5079,7 @@ function startEmbeddedRunner(){
           lastPersist = Date.now();
           await saveCache();
           await persistPlayers(); lastPlayersAt = Date.now();
-        } else if (Date.now() - lastPlayersAt >= 20 * 60 * 1000){ await persistPlayers(); lastPlayersAt = Date.now(); }
+        } else { await persistPlayers(); lastPlayersAt = Date.now(); }   // cada ciclo (solo si cambió): tras un reinicio se parte con el ranking de hace 1-2 min, no de hasta 20
         // El ±LP de cada partida (matches, ~65 KB) se respalda cada 5 min: en los redeploys el guardado al apagarse no alcanza a correr,
         // se perdía el LP de las partidas de las últimas horas (quedaban sin LP en el historial).
         if (Date.now() - lastMatchesAt >= 5 * 60 * 1000){ lastMatchesAt = Date.now(); await saveCache(['matches', 'ranks', 'puuids', 'positions']); }   // + rangos: así el 1er ciclo tras un redeploy no re-pide todo a Riot (tardaba ~6 min)
