@@ -751,13 +751,13 @@ app.post('/api/admin/soloboom/import', express.text({ type: '*/*', limit: '2mb' 
   const server = String(b.server || 'LAS').toUpperCase().slice(0, 5), rows = Array.isArray(b.rows) ? b.rows.slice(0, 1000) : [];
   if (!rows.length) return res.status(400).json({ error: 'Sin filas' });
   const key = r => String(r || '').toLowerCase().replace(/\s+/g, ''), cl = v => v ? String(v).trim().slice(0, 60) : null;
-  await q('DELETE FROM soloboom_players WHERE server=$1', [server]);
-  let n = 0;
+  let n = 0; const keep = [];   // se actualiza encima (sin borrar antes): un canal puesto a mano no se pierde si aurea no lo trae
   for (const p of rows){ const rids = [...new Set([p.sb].filter(r => /^.+#.+$/.test(String(r || '').trim())))];
     for (const rid of rids){
       await q(`INSERT INTO soloboom_players (rid_key, riotid, name, slug, kick, twitch, server, sb_account, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now())
-               ON CONFLICT (rid_key) DO UPDATE SET riotid=$2, name=$3, slug=$4, kick=$5, twitch=$6, server=$7, sb_account=$8, updated_at=now()`,
-        [key(rid), String(rid).trim().slice(0, 60), cl(p.name) || String(rid).split('#')[0], cl(p.slug), cl(p.kick), cl(p.twitch), server, key(rid) === key(p.sb)]); n++; } }
+               ON CONFLICT (rid_key) DO UPDATE SET riotid=$2, name=$3, slug=$4, kick=coalesce($5, soloboom_players.kick), twitch=coalesce($6, soloboom_players.twitch), server=$7, sb_account=$8, updated_at=now()`,
+        [key(rid), String(rid).trim().slice(0, 60), cl(p.name) || String(rid).split('#')[0], cl(p.slug), cl(p.kick), cl(p.twitch), server, key(rid) === key(p.sb)]); n++; keep.push(key(rid)); } }
+  await q('DELETE FROM soloboom_players WHERE server=$1 AND NOT (rid_key = ANY($2))', [server, keep]);   // los que ya no están en el torneo
   SB.at = 0; SB_STATS.at = 0;
   res.json({ ok: true, players: rows.length, accounts: n });
 }));

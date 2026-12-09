@@ -965,7 +965,7 @@ function platHtml(platform, url, live){
 async function pullSbLive(){
   const sbIn = (LIVE_GAMES || []).some(g => [...(g.blue || []), ...(g.red || [])].some(p => SB_MAP[String(p.rid || ((p.name || '') + '#' + (p.tag || ''))).toLowerCase().replace(/\s+/g, '')]));
   if (!sbIn){ SB_LIVE = {}; return; }
-  try { const r = await fetch('/api/soloboom/live', { cache:'no-store' }); if (r.ok){ SB_LIVE = await r.json(); renderLive(); } } catch (e) {}
+  try { const r = await fetch('/api/soloboom/live', { cache:'no-store' }); if (r.ok){ SB_LIVE = await r.json(); renderLive(); loadStreams(); } } catch (e) {}
 }
 function sbHtml(rid){
   const k = String(rid || '').toLowerCase().replace(/\s+/g, ''), p = SB_MAP[k]; if (!p) return '';
@@ -1491,7 +1491,7 @@ let _liveRot = { list: [], i: 0, at: 0 };
 function fillLiveRotation(){
   const L = _liveRot.list; if (!L.length){ fillHeroStream([]); return; }
   const s = L[_liveRot.i % L.length];
-  fillHeroStream([{ url: s.url, label: `🔴 ${s.nick} en vivo${L.length > 1 ? ` (${(_liveRot.i % L.length) + 1}/${L.length})` : ''}` }]);
+  fillHeroStream([{ url: s.url, label: `🔴 ${s.label || s.nick + ' en vivo'}${L.length > 1 ? ` (${(_liveRot.i % L.length) + 1}/${L.length})` : ''}` }]);
   const views = document.getElementById('hero-stream-views');
   if (views && L.length > 1) views.innerHTML += ` <button class="rot-next" id="rot-next" title="Ver otro streamer en vivo">Otro ›</button>`;
   const nb = document.getElementById('rot-next'); if (nb) nb.onclick = () => { _liveRot.i++; _liveRot.at = Date.now(); fillLiveRotation(); };
@@ -1504,12 +1504,42 @@ async function loadLiveStreamers(){
     else if (list.length > 1 && Date.now() - _liveRot.at > 240000){ _liveRot.i++; _liveRot.at = Date.now(); fillLiveRotation(); }
   }catch{}
 }
+// Streams de quienes están AHORA en partida con/contra alguien de la org (SoloBoom o streamers etiquetados que estén en vivo).
+// Solo con sesión de la org (Live Games). Etiqueta: "Ferloro — jugando contra HudsonHornet".
+function inGameStreams(){
+  const out = [], seen = new Set(), key = r => String(r || '').toLowerCase().replace(/\s+/g, '');
+  const orgName = r => r.name || String(r.rid || '').split('#')[0];   // nombre de la cuenta, como se ve en Live Games
+  for (const g of (LIVE_GAMES || [])){
+    const rows = [...(g.blue || []).map(x => ({ ...x, _s: 'b' })), ...(g.red || []).map(x => ({ ...x, _s: 'r' }))], org = rows.filter(x => x.tracked);
+    if (!org.length) continue;
+    for (const p of rows){ if (p.tracked) continue;
+      const k = key(p.rid || ((p.name || '') + '#' + (p.tag || ''))); let url = null, nick = null;
+      if (SB_LIVE[k]){ url = SB_LIVE[k].url; nick = (SB_MAP[k] || {}).n || p.name; }
+      else { const live = [].concat(PLINKS[k] || []).find(u => STREAM_LIVE_URLS.has(String(u).toLowerCase())); if (live){ url = live; nick = p.name; } }
+      if (!url || seen.has(url)) continue; seen.add(url);
+      const names = l => [...new Set(l.map(orgName))].join(' y ');
+      const mates = org.filter(o => o._s === p._s), foes = org.filter(o => o._s !== p._s);
+      const txt = [mates.length ? 'jugando con ' + names(mates) : '', foes.length ? 'jugando contra ' + names(foes) : ''].filter(Boolean).join(' · ');
+      out.push({ url, nick, label: `${nick} — ${txt}` });
+    }
+  }
+  return out;
+}
 async function loadStreams(){
   try{
     // Caedrel en vivo: tiene prioridad sobre todo y parte reproduciéndose solo (sin sonido).
     let pri = null; try { const lr = await fetch('/api/streams/live'); if (lr.ok){ const ll = await lr.json(); pri = ll.find(s => s.priority) || null;
       const set = new Set(ll.filter(s => s.riotid).map(s => String(s.riotid).toLowerCase())), urls = new Set(ll.filter(s => s.riotid && s.url).map(s => String(s.url).toLowerCase()));
       if ([...urls].sort().join('|') !== [...STREAM_LIVE_URLS].sort().join('|')){ STREAM_LIVE_RIDS = set; STREAM_LIVE_URLS = urls; render(); renderLive(); } } } catch {}
+    // primero: streams de quienes juegan ahora con/contra la org
+    const ig = inGameStreams();
+    if (ig.length){
+      const sig = 'ig|' + ig.map(x => x.url + '|' + x.label).join(',');
+      if (_streamSig !== sig){ const cur = _liveRot.list[_liveRot.i % (_liveRot.list.length || 1)]; const keep = cur ? ig.findIndex(x => x.url === cur.url) : -1;
+        _streamSig = sig; _liveRot = { list: ig, i: keep >= 0 ? keep : 0, at: Date.now() }; fillLiveRotation(); }
+      return;
+    }
+    if (_streamSig.startsWith('ig|')){ _streamSig = ''; _liveRot = { list: [], i: 0, at: 0 }; }   // terminó la partida: vuelve a lo normal
     if (pri){
       if (_streamSig === 'pri|' + pri.url) return;
       _streamSig = 'pri|' + pri.url; _liveRot = { list: [], i: 0, at: 0 };
