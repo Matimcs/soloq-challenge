@@ -4823,7 +4823,10 @@ app.get('/api/records', wrap(async (req, res) => {
       cs:+r.cs, csMin: (+r.dur) > 0 ? +((+r.cs) / ((+r.dur) / 60)).toFixed(1) : 0, durMin: Math.round((+r.dur) / 60), vis:+r.vis, end: Number(r.game_end) || 0 }; };
   // Rachas de victorias/derrotas por cuenta (consecutivas en el tiempo); dedup por jugador (máx).
   // 'end' = fecha de la partida con que la racha alcanzó su máximo (para saber si es reciente).
-  const gs = await q(`SELECT puuid, win, game_end ${base} AND game_end IS NOT NULL ORDER BY puuid, game_end ASC`);
+  // Desde match_participants (NO mp_stats): mp_stats saca las partidas de support fuera de rol, y eso hacía saltarse derrotas y
+  // unir victorias separadas (racha de 10 inexistente). Remakes (<5 min), anuladas y derrotas mitigadas no cuentan ni cortan.
+  const gs = await q(`SELECT puuid, win, game_end FROM match_participants WHERE is_tournament=true AND coalesce(puuid,'')<>'' AND game_end IS NOT NULL
+    AND NOT coalesce(voided,false) AND coalesce(duration,0) >= 300 AND NOT (coalesce(no_lp,false) AND NOT coalesce(win,false)) ORDER BY puuid, game_end ASC`);
   const byP = {}; gs.forEach(r => (byP[r.puuid] = byP[r.puuid] || []).push({ w: !!r.win, t: Number(r.game_end) || 0 }));
   const wmax = {}, lmax = {};
   for (const puuid in byP){ let cw=0, cl=0, mw=0, ml=0, mwT=0, mlT=0;
