@@ -67,7 +67,8 @@ function absLP(p){ if(!p) return 0; if(HIGH.has(p.tier)) return 2800 + (p.lp||0)
 // En el .exe empaquetado __dirname es de solo lectura → guardar en la carpeta de datos del usuario.
 let SETTINGS_FILE;
 try { SETTINGS_FILE = path.join(app.getPath('userData'), 'settings.json'); } catch { SETTINGS_FILE = path.join(__dirname, 'settings.json'); }
-let settings = { smallVisible: true, shellVisible: true, opacity: 1, hideOutOfGame: true, alwaysOnTop: true, volume: 0.8, voiceVolume: 0.9, autoLaunch: true, locked: true };
+const DEFAULT_SETTINGS = { smallVisible: true, shellVisible: true, opacity: 1, hideOutOfGame: true, alwaysOnTop: true, volume: 0.8, voiceVolume: 0.9, autoLaunch: true, locked: true };
+let settings = { ...DEFAULT_SETTINGS };
 try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'))); } catch {}
 function saveSettings(){ try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings)); } catch {} }
 
@@ -376,13 +377,21 @@ ipcMain.on('bs-resize-end', (e) => { const win = BrowserWindow.fromWebContents(e
 // ---- Modo posicionar ----
 ipcMain.on('enter-positioning', () => enterPositioning());
 ipcMain.on('pos-done', () => exitPositioning());
-ipcMain.on('pos-reset', () => {
+ipcMain.on('pos-reset', () => resetLayout());
+function resetLayout(){
   settings.pos = {}; settings.scale = {};
   const d = defaults();
   if (win)      { win.setBounds({ x:d.smallX, y:d.smallY, width:340, height:130 }); try{ win.webContents.setZoomFactor(1); }catch{} }
   if (shellWin) { shellWin.setBounds({ x:d.shellX, y:d.shellY, width:278, height:150 }); try{ shellWin.webContents.setZoomFactor(1); }catch{} }
   if (bsWin && !bsWin.isDestroyed()) { bsWin.setBounds({ x:Math.round(d.wa.x + (d.wa.width - 540)/2), y:d.wa.y + 130, width:540, height:156 }); }
   saveSettings();
+}
+// Restablecer valores por defecto: opciones + posiciones/tamaños. NO toca el estado interno (cuenta, avisos vistos, partidas reportadas).
+ipcMain.handle('reset-defaults', () => {
+  Object.assign(settings, DEFAULT_SETTINGS);
+  resetLayout();
+  applyOpacity(); applyAlwaysOnTop(); applyAutoLaunch(); applyLock(); applyVis();
+  return settings;
 });
 // Redimensionar la tarjeta/popup por su grip: ajusta el zoom del contenido (la altura se
 // re-mide sola por el ResizeObserver de cada overlay). Se persiste por ventana.
