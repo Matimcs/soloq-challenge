@@ -488,9 +488,17 @@ async function getMatch(id){
 // Reparte el LP neto de varias partidas juntas (no se sabe el de cada una): cada victoria el +LP típico y cada derrota el
 // −LP típico de la cuenta (por separado: p. ej. +19 / −21); remakes 0. Si sobra ~una victoria más y hay UNA sola victoria,
 // esa victoria fue de doble LP (antes se repartía entre todas: +28 / −10 en vez de +39 / −21). Si no, el resto se reparte.
+// LP típico de una victoria NORMAL: mediana de las victorias que no son dobles (≤1.5× la menor, con piso de 8 LP para
+// ignorar repartos raros). Antes era la mediana de todas, y con varios aegis seguidos (46, 46, 44, 22, 22, 24) daba 34
+// → un +44 no se reconocía como aegis y el ±LP mostraba ▲44 en vez de ▲22.
+function typicalWin(ds){
+  const v = ds.filter(d => d >= 8).sort((a, b) => a - b);
+  if (!v.length) return median(ds);
+  return median(v.filter(d => d <= 1.5 * v[0]));
+}
 function splitLp(store, list, net){
   const real = store.lpGames.filter(g => !g.est && !g.remake);
-  const magW = median(real.filter(g => g.delta > 0).map(g => g.delta).slice(0, 15)) || 20;
+  const magW = typicalWin(real.filter(g => g.delta > 0).map(g => g.delta).slice(0, 15)) || 20;
   const magL = median(real.filter(g => g.delta < 0).map(g => -g.delta).slice(0, 15)) || magW;
   const est = list.map(g => g.remake ? 0 : (g.win ? magW : -magL));
   const resid = net - est.reduce((a, b) => a + b, 0);
@@ -566,7 +574,7 @@ async function updatePlayerStats(puuid, entry, rid){
   // Aegis PERMANENTE (acumulativo): un aegis = victoria de ~doble LP (≥1.8× el LP típico reciente).
   // Solo cuenta deltas CONFIRMADOS de una sola partida (no los estimados de un ciclo multi-partida,
   // que podrían ser 2 partidas sumadas y darían aegis fantasma).
-  const aegisBase = () => median(store.lpGames.filter(g => g.delta > 0 && !g.est).map(g => g.delta).slice(0, 15));
+  const aegisBase = () => typicalWin(store.lpGames.filter(g => g.delta > 0 && !g.est).map(g => g.delta).slice(0, 15));
   const countAegis = d => { const b = aegisBase(); if (d > 0 && b && d >= 1.8 * b) store.aegisTotal = (store.aegisTotal || 0) + 1; };
   if (store.aegisTotal == null) {
     const b = aegisBase();
@@ -655,8 +663,8 @@ async function updatePlayerStats(puuid, entry, rid){
   const lossD = store.lpGames.filter(g=>g.delta<0).map(g=>-g.delta);
   // LP típico = mediana de las últimas 15 victorias (robusta a los dobles).
   // Un aegis es una victoria de ≥1.8× ese típico (~el doble).
-  const win15 = store.lpGames.slice(0, 15).filter(g=>g.delta>0).map(g=>g.delta);
-  const baseA = median(win15);
+  const win15 = store.lpGames.filter(g=>g.delta>0 && !g.est).map(g=>g.delta).slice(0, 15);
+  const baseA = typicalWin(win15);
   const isAegis = d => baseA && d >= 1.8 * baseA;
   // Racha de victorias actual (de la más nueva hacia atrás). Remakes y derrotas anuladas no la cortan.
   let streak = 0;
