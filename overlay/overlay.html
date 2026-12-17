@@ -45,7 +45,7 @@
   .robj{ font-size:13px; font-weight:800; white-space:nowrap; max-width:120px; overflow:hidden; text-overflow:ellipsis; }
   .recent{ display:flex; gap:4px; margin-top:1px; }
   .rg{ width:22px; height:22px; border-radius:5px; border:2px solid var(--muted); object-fit:cover; background:#111; }
-  .rg.win{ border-color:var(--up); } .rg.loss{ border-color:var(--down); }
+  .rg.win{ border-color:var(--up); } .rg.loss{ border-color:var(--down); } .rg.rmk{ border-color:#6b7280; filter:grayscale(1); opacity:.7; }
 </style>
 </head>
 <body>
@@ -89,7 +89,7 @@
       $('pright').innerHTML = `<div class="rlabel">Sesión</div><div class="rwl"><span class="w">${x.w}W</span> · <span class="l">${x.l}L</span></div><div class="rsub" style="color:${col}">${x.lp>=0?'+':''}${x.lp} LP</div>`;
     } else if (s === 2){
       const rec = (d.recent || []).slice(0,5);
-      const imgs = rec.length ? rec.map(g => `<img class="rg ${g.win?'win':'loss'}" src="${CH(d.ddVer,g.champ)}" onerror="this.style.visibility='hidden'">`).join('') : '<span style="font-size:11px;color:var(--muted)">—</span>';
+      const imgs = rec.length ? rec.map(g => `<img class="rg ${g.remake?'rmk':g.win?'win':'loss'}" title="${g.remake?'Remake':''}" src="${CH(d.ddVer,g.champ)}" onerror="this.style.visibility='hidden'">`).join('') : '<span style="font-size:11px;color:var(--muted)">—</span>';
       $('pright').innerHTML = `<div class="rlabel">Últimas</div><div class="recent">${imgs}</div>`;
     } else {
       const t = d.target;

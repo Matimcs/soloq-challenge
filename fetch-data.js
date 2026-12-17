@@ -463,7 +463,7 @@ const median = a => { if(!a.length) return null; const s=[...a].sort((x,y)=>x-y)
 const SESSION_GAP = 5 * 60 * 60 * 1000;
 function computeSession(games, lpGames){
   if (!games || !games.length) return { w:0, l:0, lp:0 };
-  const sorted = games.filter(g => g.end && !g.void).sort((a,b) => b.end - a.end);   // nuevas→viejas (sin anuladas)
+  const sorted = games.filter(g => g.end && !g.void && !g.remake).sort((a,b) => b.end - a.end);   // nuevas→viejas (sin anuladas)
   if (!sorted.length || (Date.now() - sorted[0].end) >= SESSION_GAP) return { w:0, l:0, lp:0 };
   const ses = [sorted[0]];
   for (let i = 1; i < sorted.length; i++){
@@ -678,7 +678,7 @@ async function updatePlayerStats(puuid, entry, rid){
     down: lossD.length ? lossD[0] : null,
     aegis: store.aegisTotal || 0,                                    // aegis PERMANENTE (acumulado)
     session: computeSession(store.games, store.lpGames),
-    recent: store.games.slice(0, 5).map(g => ({ win: g.win, champ: g.champ })),   // últimas 5 (borde + campeón)
+    recent: store.games.slice(0, 5).map(g => g.remake ? { win: false, remake: true, champ: g.champ } : { win: g.win, champ: g.champ }),   // últimas 5 (borde + campeón)
   };
 }
 
