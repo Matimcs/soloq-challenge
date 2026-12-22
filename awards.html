@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="es">
+<head>
+<script src="auth-fetch.js"></script>
+<meta charset="utf-8" />
+<script>/* Pestañas de la org al instante (antes de dibujar): con sesión guardada y cuenta no externa. api.js lo confirma después. */(function(){try{var d=document.documentElement,u=JSON.parse(localStorage.getItem('sqc_user')||'null');if(localStorage.getItem('sqc_token')&&u&&u.external!==true)d.classList.add('sqc-org');if(localStorage.getItem('sqc_captain')==='1')d.classList.add('sqc-captain');var s=document.createElement('style');s.textContent='html:not(.sqc-org) .sqc-org-only{display:none!important}';document.head.appendChild(s);}catch(e){}})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LeagueUch Awards 2026</title>
+<meta name="description" content="Vota en los LeagueUch Awards 2026." />
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="nav.css?v=3">
+<style>
+  :root{
+    --ink:#020817; --navy:#061535; --navy-2:#0a1f4d; --navy-3:#10295f;
+    --gold:#d9b46a; --gold-hi:#f3dfae; --gold-lo:#a8823d; --gold-line:rgba(217,180,106,.28); --gold-faint:rgba(217,180,106,.12);
+    --text:#f4efe4; --muted:rgba(226,232,245,.62); --muted-2:rgba(226,232,245,.4);
+    --serif:'Cormorant Garamond', 'Times New Roman', serif;
+    --sans:'Manrope', ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  *{ box-sizing:border-box; margin:0; }
+  html{ background:var(--ink); }
+  body{ color:var(--text); font-family:var(--sans); min-height:100vh; overflow-x:hidden; -webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(1200px 700px at 50% -260px, rgba(43,86,190,.42), transparent 62%),
+      radial-gradient(900px 600px at 50% 120%, rgba(16,41,95,.6), transparent 70%),
+      linear-gradient(180deg, #071a45 0%, #04102e 38%, #020817 100%);
+    background-attachment:fixed; }
+  a{ color:inherit; text-decoration:none; }
+  header{ position:relative; z-index:5; background:rgba(2,8,23,.5); backdrop-filter:blur(12px); border-bottom:1px solid rgba(255,255,255,.05); }
+  #dust{ position:fixed; inset:0; pointer-events:none; z-index:0; }
+  #dust i{ position:absolute; width:1.5px; height:1.5px; border-radius:50%; background:var(--gold-hi); opacity:.25; animation:tw 6s ease-in-out infinite; }
+  @keyframes tw{ 0%,100%{ opacity:.06; } 50%{ opacity:.55; } }
+  main{ position:relative; z-index:1; }
+  .w{ max-width:1080px; margin:0 auto; padding:0 28px; }
+
+  /* ===== Portada ===== */
+  .hero{ text-align:center; padding:92px 0 64px; }
+  .eyebrow{ font-size:11px; font-weight:600; letter-spacing:.42em; text-transform:uppercase; color:var(--gold); }
+  .rule{ display:flex; align-items:center; justify-content:center; gap:14px; margin:26px auto; width:min(420px, 80%); }
+  .rule::before, .rule::after{ content:''; flex:1; height:1px; background:linear-gradient(90deg, transparent, var(--gold-line)); }
+  .rule::after{ background:linear-gradient(90deg, var(--gold-line), transparent); }
+  .rule b{ width:6px; height:6px; transform:rotate(45deg); border:1px solid var(--gold); }
+  h1{ font-family:var(--serif); font-weight:500; line-height:.92; letter-spacing:-.01em; }
+  h1 .a{ display:block; font-size:clamp(54px, 9.5vw, 118px); letter-spacing:.02em;
+    background:linear-gradient(180deg, #fff8e6 0%, var(--gold-hi) 35%, var(--gold) 70%, var(--gold-lo) 100%); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  h1 .b{ display:block; font-style:italic; font-weight:400; font-size:clamp(40px, 6.4vw, 78px); color:var(--text); margin-top:2px; }
+  .year{ display:inline-flex; align-items:center; gap:16px; margin-top:30px; }
+  .year svg{ width:62px; height:auto; }
+  .year svg.r{ transform:scaleX(-1); }
+  .year span{ font-family:var(--serif); font-size:30px; letter-spacing:.32em; padding-left:.32em; color:var(--gold-hi); }
+  .lead{ max-width:520px; margin:30px auto 0; font-family:var(--serif); font-style:italic; font-size:21px; line-height:1.5; color:var(--muted); }
+  .facts{ display:flex; justify-content:center; gap:0; margin-top:40px; }
+  .fact{ padding:0 28px; text-align:center; }
+  .fact b, .progress .n, .year span, .feat .num{ font-variant-numeric:lining-nums; }
+  .fact + .fact{ border-left:1px solid var(--gold-line); }
+  .fact b{ display:block; font-family:var(--serif); font-weight:500; font-size:34px; line-height:1; color:var(--text); }
+  .fact span{ display:block; margin-top:8px; font-size:10.5px; font-weight:600; letter-spacing:.28em; text-transform:uppercase; color:var(--muted-2); }
+
+  /* ===== Progreso ===== */
+  .progress{ position:sticky; top:0; z-index:4; margin:0 auto 54px; max-width:520px; padding:14px 22px; border-radius:999px;
+    background:rgba(4,14,38,.82); border:1px solid var(--gold-line); backdrop-filter:blur(14px); box-shadow:0 18px 40px rgba(0,0,0,.35);
+    display:flex; align-items:center; gap:18px; }
+  .progress .l{ font-size:10.5px; font-weight:600; letter-spacing:.26em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
+  .bar{ flex:1; height:2px; background:rgba(255,255,255,.08); position:relative; }
+  .bar i{ position:absolute; left:0; top:0; bottom:0; width:0; background:linear-gradient(90deg, var(--gold-lo), var(--gold-hi)); transition:width .6s cubic-bezier(.2,.8,.2,1); }
+  .bar i::after{ content:''; position:absolute; right:-3px; top:-3px; width:8px; height:8px; border-radius:50%; background:var(--gold-hi); box-shadow:0 0 12px var(--gold); }
+  .progress .n{ font-family:var(--serif); font-size:20px; color:var(--text); white-space:nowrap; }
+  .progress .n em{ font-style:normal; color:var(--muted-2); }
+
+  .gate{ max-width:560px; margin:0 auto 54px; text-align:center; padding:30px 28px; border:1px solid var(--gold-line); border-radius:4px; background:rgba(6,21,53,.5); }
+  .gate p{ font-family:var(--serif); font-size:20px; line-height:1.45; color:var(--muted); }
+  .gate p b{ color:var(--text); font-weight:500; }
+  .btn-gold{ display:inline-flex; align-items:center; gap:10px; margin-top:20px; padding:13px 26px; border:none; border-radius:2px; cursor:pointer;
+    font-family:var(--sans); font-size:11.5px; font-weight:700; letter-spacing:.24em; text-transform:uppercase; color:#1b1404;
+    background:linear-gradient(180deg, var(--gold-hi), var(--gold) 60%, #c39a4e); box-shadow:0 10px 30px rgba(217,180,106,.22); transition:box-shadow .2s, transform .2s; }
+  .btn-gold:hover{ transform:translateY(-1px); box-shadow:0 14px 36px rgba(217,180,106,.34); }
+  .btn-gold:disabled{ opacity:.35; cursor:default; transform:none; box-shadow:none; }
+
+  /* ===== Categorías ===== */
+  .sec-h{ text-align:center; margin-bottom:34px; }
+  .sec-h h2{ font-family:var(--serif); font-weight:500; font-size:40px; }
+  .sec-h h2 em{ color:var(--gold); }
+  .grid{ display:grid; grid-template-columns:repeat(3, 1fr); border-top:1px solid var(--gold-line); border-left:1px solid var(--gold-line); }
+  .cat{ position:relative; padding:34px 30px 30px; min-height:250px; display:flex; flex-direction:column;
+    border-right:1px solid var(--gold-line); border-bottom:1px solid var(--gold-line); background:transparent; transition:background .35s;
+    animation:rise .8s backwards; }
+  @keyframes rise{ from{ opacity:0; transform:translateY(10px); } }
+  .cat:hover{ background:linear-gradient(180deg, rgba(217,180,106,.06), rgba(217,180,106,0)); }
+  .num{ font-family:var(--serif); font-style:italic; font-size:17px; color:var(--gold); letter-spacing:.06em; }
+  .cat h3{ font-family:var(--serif); font-weight:500; font-size:29px; line-height:1.08; margin-top:14px; }
+  .cat .d{ font-size:13px; line-height:1.6; color:var(--muted); margin-top:10px; }
+  .cat .foot-c{ margin-top:auto; padding-top:26px; }
+  .choose{ display:inline-flex; align-items:center; gap:10px; background:none; border:none; padding:0; cursor:pointer; font-family:var(--sans);
+    font-size:11px; font-weight:700; letter-spacing:.24em; text-transform:uppercase; color:var(--gold); }
+  .choose .ln{ width:26px; height:1px; background:var(--gold); transition:width .3s; }
+  .choose:hover .ln{ width:44px; }
+  .choose:disabled{ color:var(--muted-2); cursor:default; } .choose:disabled .ln{ background:var(--muted-2); }
+  .winner{ display:flex; align-items:center; gap:14px; width:100%; background:none; border:none; padding:0; cursor:pointer; text-align:left; color:var(--text); font-family:var(--sans); }
+  .winner:disabled{ cursor:default; }
+  .winner .nm{ font-family:var(--serif); font-size:24px; line-height:1.1; }
+  .winner .ch{ display:block; font-size:10px; font-weight:600; letter-spacing:.24em; text-transform:uppercase; color:var(--gold); margin-top:5px; opacity:.85; }
+  .ring{ width:48px; height:48px; border-radius:50%; padding:2px; background:conic-gradient(from 200deg, var(--gold-lo), var(--gold-hi), var(--gold), var(--gold-lo)); flex-shrink:0; }
+  .ring img, .ring .ph{ width:100%; height:100%; border-radius:50%; object-fit:cover; display:grid; place-items:center; background:var(--navy-2); border:2px solid var(--ink);
+    font-family:var(--serif); font-size:20px; color:var(--gold-hi); }
+  .rings{ display:flex; } .rings .ring + .ring{ margin-left:-12px; }
+  .cat.done::after{ content:''; position:absolute; top:34px; right:30px; width:8px; height:8px; transform:rotate(45deg); background:var(--gold); box-shadow:0 0 14px var(--gold); }
+
+  /* destacada */
+  .feat{ grid-column:1 / -1; min-height:340px; align-items:center; text-align:center; padding:54px 30px 46px;
+    background:radial-gradient(600px 260px at 50% 0%, rgba(217,180,106,.1), transparent 70%); }
+  .feat .num{ font-size:13px; font-style:normal; font-family:var(--sans); font-weight:600; letter-spacing:.42em; text-transform:uppercase; }
+  .feat h3{ font-size:clamp(40px, 6vw, 62px); margin-top:18px;
+    background:linear-gradient(180deg, #fff8e6, var(--gold-hi) 40%, var(--gold)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .feat .d{ font-family:var(--serif); font-style:italic; font-size:20px; margin-top:12px; }
+  .feat .foot-c{ padding-top:34px; display:flex; justify-content:center; }
+  .feat .laur{ display:flex; align-items:center; justify-content:center; gap:18px; margin-top:10px; }
+  .feat .laur svg{ width:46px; height:auto; opacity:.9; } .feat .laur svg.r{ transform:scaleX(-1); }
+  .feat .winner{ width:auto; flex-direction:column; text-align:center; gap:12px; }
+  .feat .ring{ width:84px; height:84px; padding:3px; box-shadow:0 0 40px rgba(217,180,106,.25); }
+  .feat .winner .nm{ font-size:34px; }
+  .feat.done::after{ top:28px; right:50%; margin-right:-4px; }
+
+  .note{ text-align:center; max-width:600px; margin:54px auto 0; padding-bottom:80px; font-size:12.5px; line-height:1.8; color:var(--muted-2); }
+  .note b{ color:var(--muted); font-weight:600; }
+
+  /* ===== Selector ===== */
+  .ov{ position:fixed; inset:0; z-index:50; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(1,5,15,.78); backdrop-filter:blur(8px); }
+  .ov.on{ display:flex; }
+  .modal{ width:min(680px, 100%); max-height:88vh; display:flex; flex-direction:column; background:linear-gradient(180deg, #0a1d48, #050f2b);
+    border:1px solid var(--gold-line); box-shadow:0 40px 100px rgba(0,0,0,.6); }
+  .mh{ position:relative; padding:34px 34px 22px; text-align:center; }
+  .mh .num{ font-size:15px; }
+  .mh h4{ font-family:var(--serif); font-weight:500; font-size:36px; line-height:1.05; margin-top:8px; }
+  .mh p{ font-family:var(--serif); font-style:italic; font-size:18px; color:var(--muted); margin-top:6px; }
+  .mh .x{ position:absolute; top:16px; right:16px; width:36px; height:36px; border-radius:50%; cursor:pointer; background:none; border:1px solid rgba(255,255,255,.12); color:var(--muted); font-size:14px; }
+  .mh .x:hover{ color:var(--text); border-color:var(--gold-line); }
+  .search{ margin:0 34px 18px; padding:12px 2px; background:none; border:none; border-bottom:1px solid var(--gold-line); color:var(--text);
+    font-family:var(--serif); font-size:20px; outline:none; }
+  .search::placeholder{ color:var(--muted-2); font-style:italic; }
+  .search:focus{ border-bottom-color:var(--gold); }
+  .people{ overflow:auto; padding:6px 34px 20px; display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:8px 6px; }
+  .people::-webkit-scrollbar{ width:6px; } .people::-webkit-scrollbar-thumb{ background:var(--gold-line); border-radius:3px; }
+  .person{ cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:10px; padding:14px 6px; background:none; border:none; color:var(--muted);
+    font-family:var(--sans); font-size:12.5px; font-weight:600; transition:color .2s; }
+  .person .ring{ width:64px; height:64px; background:rgba(255,255,255,.1); transition:background .25s, transform .25s; }
+  .person:hover{ color:var(--text); } .person:hover .ring{ transform:translateY(-2px); background:var(--gold-line); }
+  .person.sel{ color:var(--gold-hi); } .person.sel .ring{ background:conic-gradient(from 200deg, var(--gold-lo), var(--gold-hi), var(--gold), var(--gold-lo)); box-shadow:0 0 26px rgba(217,180,106,.35); }
+  .person:disabled{ opacity:.28; cursor:not-allowed; } .person:disabled .ring{ transform:none; }
+  .person span{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .mf{ padding:18px 34px 24px; border-top:1px solid var(--gold-line); display:flex; align-items:center; gap:18px; }
+  .mf .hint{ flex:1; font-family:var(--serif); font-style:italic; font-size:17px; color:var(--muted); }
+  .link-btn{ background:none; border:none; cursor:pointer; font-family:var(--sans); font-size:11px; font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:var(--muted-2); }
+  .link-btn:hover{ color:var(--text); }
+  .mf .btn-gold{ margin-top:0; }
+
+  .toast{ position:fixed; left:50%; bottom:30px; transform:translate(-50%, 20px); opacity:0; z-index:60; padding:13px 24px; pointer-events:none;
+    background:#071a45; border:1px solid var(--gold-line); font-family:var(--serif); font-size:18px; color:var(--text); transition:all .3s; box-shadow:0 16px 40px rgba(0,0,0,.45); }
+  .toast.on{ transform:translate(-50%, 0); opacity:1; }
+  .toast.err{ border-color:rgba(251,113,133,.5); color:#fecdd3; }
+  .spark{ position:fixed; z-index:70; width:4px; height:4px; border-radius:50%; background:var(--gold-hi); box-shadow:0 0 10px var(--gold); pointer-events:none; animation:sp 1.6s ease-out forwards; }
+  @keyframes sp{ to{ transform:translate(var(--dx), var(--dy)); opacity:0; } }
+
+  @media (max-width:900px){ .grid{ grid-template-columns:repeat(2, 1fr); } }
+  @media (max-width:600px){
+    .grid{ grid-template-columns:1fr; } .hero{ padding:62px 0 46px; } .fact{ padding:0 16px; } .fact b{ font-size:28px; }
+    .progress{ border-radius:14px; } .cat{ min-height:0; } .mh, .mf{ padding-left:20px; padding-right:20px; } .search{ margin:0 20px 14px; } .people{ padding:6px 20px 16px; }
+  }
+  @media (prefers-reduced-motion:reduce){ *{ animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+  <div id="dust"></div>
+  <header><div class="wrap nav">
+    <div class="nav-left">
+      <a class="brand" href="index.html"><img src="overlay/assets/logo.png" alt="SoloQ Challenge"></a>
+    </div>
+    <nav class="nav-pill">
+      <a href="index.html">Ranking</a>
+      <a href="index.html#live">Live Games <span class="nav-badge" id="nav-live-count" style="display:none">0</span></a>
+      <a href="encuentros.html">Encuentros <span class="nav-badge" id="nav-enc-count" style="display:none">0</span></a>
+      <a href="estadisticas.html">Estadísticas</a>
+      <a href="herramientas.html">Herramientas</a>
+      <a href="ranked.html" id="nav-ranked">Ranked</a>
+      <a href="torneos.html">Torneos</a>
+      <a href="blueshell.html" id="nav-blueshell" style="display:none">Blue Shells</a>
+      <a href="ticket.html" id="nav-ticket" style="display:none">Tickets</a>
+      <a href="admin.html" id="nav-admin" style="display:none">Admin</a>
+    </nav>
+    <script>(function(){try{if(!localStorage.getItem('sqc_token'))return;var u=JSON.parse(localStorage.getItem('sqc_user')||'null');if(!u)return;if(u.isAdmin){var e=document.getElementById('nav-admin');if(e)e.style.display='';}}catch(e){}})();</script>
+    <div class="nav-right">
+      <a class="login-pill" href="cuenta.html" id="nav-account">Iniciar sesión</a>
+      <button class="logout-link" id="logout" style="display:none">Salir</button>
+    </div>
+  </div></header>
+
+  <main>
+    <section class="hero w">
+      <div class="eyebrow">Organización LeagueUch &nbsp;·&nbsp; Votación abierta</div>
+      <div class="rule"><b></b></div>
+      <h1><span class="a">LeagueUch</span><span class="b">Awards</span></h1>
+      <div class="year"><svg class="laurel" viewBox="0 0 60 100"></svg><span>2026</span><svg class="laurel r" viewBox="0 0 60 100"></svg></div>
+      <p class="lead">Un año de remontadas, tilts legendarios y dúos que nunca se separaron. La organización elige a sus ganadores.</p>
+      <div class="facts">
+        <div class="fact"><b id="n-cats">13</b><span>Categorías</span></div>
+        <div class="fact"><b id="n-voters">—</b><span>Votantes</span></div>
+        <div class="fact"><b>1</b><span>Voto por categoría</span></div>
+      </div>
+    </section>
+
+    <div class="w">
+      <div class="progress" id="progress" style="display:none">
+        <span class="l">Tu votación</span><div class="bar"><i id="p-bar"></i></div><span class="n"><span id="p-n">0</span> <em>/ <span id="p-t">13</span></em></span>
+      </div>
+      <div class="gate" id="gate" style="display:none"></div>
+      <div class="sec-h"><h2>Las <em>categorías</em></h2></div>
+      <div class="grid" id="grid"></div>
+      <p class="note">Cada integrante de la organización vota <b>una vez por categoría</b> y puede cambiar su voto mientras la votación esté abierta.<br>Nadie puede votarse a sí mismo, salvo en Dúo inseparable. Los resultados se revelan al cierre.</p>
+    </div>
+  </main>
+
+  <div class="ov" id="ov"><div class="modal" role="dialog" aria-modal="true">
+    <div class="mh"><div class="num" id="m-n"></div><h4 id="m-t"></h4><p id="m-d"></p><button class="x" id="m-x" title="Cerrar">✕</button></div>
+    <input class="search" id="m-q" placeholder="Buscar jugador" autocomplete="off">
+    <div class="people" id="m-people"></div>
+    <div class="mf"><span class="hint" id="m-hint"></span><button class="link-btn" id="m-clear">Quitar voto</button><button class="btn-gold" id="m-ok">Confirmar</button></div>
+  </div></div>
+  <div class="toast" id="toast"></div>
+
+<script src="api.js?v=20261206"></script>
+<script>
+  if (window.SQC && SQC.mountNav) SQC.mountNav();
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII','XIII','XIV','XV'];
+
+  // Rama de laurel (SVG): hojas a lo largo de un arco
+  function laurel(){
+    let h = '<path d="M44 96 C 18 78, 10 46, 26 6" fill="none" stroke="#d9b46a" stroke-width="1.4" stroke-linecap="round"/>';
+    for (let i = 0; i < 8; i++){
+      const t = i / 7, y = 90 - t * 80, x = 40 - Math.sin(t * Math.PI * .9) * 24 - t * 6;
+      const ang = -55 + t * 40;
+      h += `<ellipse cx="${(x - 7).toFixed(1)}" cy="${y.toFixed(1)}" rx="8" ry="3.2" fill="#d9b46a" opacity="${(.95 - t * .25).toFixed(2)}" transform="rotate(${ang.toFixed(0)} ${(x - 7).toFixed(1)} ${y.toFixed(1)})"/>`;
+      h += `<ellipse cx="${(x + 6).toFixed(1)}" cy="${(y - 4).toFixed(1)}" rx="7.5" ry="3" fill="#f3dfae" opacity="${(.75 - t * .25).toFixed(2)}" transform="rotate(${(-ang - 20).toFixed(0)} ${(x + 6).toFixed(1)} ${(y - 4).toFixed(1)})"/>`;
+    }
+    return h;
+  }
+  document.querySelectorAll('svg.laurel').forEach(s => s.innerHTML = laurel());
+  (function(){ let h = ''; for (let i = 0; i < 46; i++) h += `<i style="left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:${(Math.random()*6).toFixed(2)}s"></i>`; $('dust').innerHTML = h; })();
+
+  let D = null, CUR = null, CUR_I = 0, SEL = [];
+  const byId = {};
+  const ring = c => `<span class="ring">${c && c.avatar ? `<img src="${esc(c.avatar)}" alt="">` : `<span class="ph">${esc(((c && c.nick) || '?')[0].toUpperCase())}</span>`}</span>`;
+  const canVote = () => !!(D && D.me);
+  function toast(msg, err){ const t = $('toast'); t.textContent = msg; t.className = 'toast on' + (err ? ' err' : ''); clearTimeout(t._t); t._t = setTimeout(() => t.className = 'toast', 2300); }
+  function sparkle(){ const cx = innerWidth / 2, cy = innerHeight / 2;
+    for (let i = 0; i < 60; i++){ const s = document.createElement('i'); s.className = 'spark'; const a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 380;
+      s.style.left = cx + 'px'; s.style.top = cy + 'px'; s.style.setProperty('--dx', Math.cos(a) * r + 'px'); s.style.setProperty('--dy', Math.sin(a) * r + 'px');
+      s.style.animationDelay = (Math.random() * .25) + 's'; document.body.appendChild(s); setTimeout(() => s.remove(), 2000); } }
+
+  function render(){
+    const cats = D.categories, votes = D.votes || {};
+    $('n-cats').textContent = cats.length; $('p-t').textContent = cats.length; $('n-voters').textContent = D.voters;
+    const n = cats.filter(c => (votes[c.id] || []).length).length;
+    if (canVote()){ $('progress').style.display = ''; $('p-n').textContent = n; $('p-bar').style.width = (n / cats.length * 100) + '%'; }
+    $('grid').innerHTML = cats.map((c, i) => {
+      const v = (votes[c.id] || []).map(id => byId[id]).filter(Boolean), feat = i === 0;
+      let foot;
+      if (v.length) foot = `<button class="winner" data-c="${c.id}" ${canVote() ? '' : 'disabled'}><span class="rings">${v.map(ring).join('')}</span><span><span class="nm">${v.map(x => esc(x.nick)).join(' & ')}</span><span class="ch">Tu voto · Cambiar</span></span></button>`;
+      else foot = `<button class="choose" data-c="${c.id}" ${canVote() ? '' : 'disabled'}>${canVote() ? (c.duo ? 'Elegir a los dos' : 'Elegir nominado') : 'Inicia sesión para votar'}<span class="ln"></span></button>`;
+      return `<article class="cat ${feat ? 'feat' : ''} ${v.length ? 'done' : ''}" style="animation-delay:${Math.min(i, 12) * 50}ms">
+        <div class="num">${feat ? 'Premio mayor' : ROMAN[i]}</div>
+        ${feat ? '<div class="laur"><svg class="laurel" viewBox="0 0 60 100"></svg><h3>' + esc(c.name) + '</h3><svg class="laurel r" viewBox="0 0 60 100"></svg></div>' : '<h3>' + esc(c.name) + '</h3>'}
+        <p class="d">${esc(c.desc)}</p><div class="foot-c">${foot}</div></article>`;
+    }).join('');
+    document.querySelectorAll('#grid svg.laurel').forEach(s => s.innerHTML = laurel());
+    document.querySelectorAll('#grid [data-c]').forEach(b => b.addEventListener('click', () => openPick(b.dataset.c)));
+  }
+  function openPick(cid){
+    if (!canVote()) return;
+    CUR_I = D.categories.findIndex(c => c.id === cid); CUR = D.categories[CUR_I]; SEL = [...((D.votes || {})[cid] || [])];
+    $('m-n').textContent = CUR_I === 0 ? 'Premio mayor' : ROMAN[CUR_I]; $('m-t').textContent = CUR.name; $('m-d').textContent = CUR.desc; $('m-q').value = '';
+    $('m-clear').style.display = SEL.length ? '' : 'none';
+    drawPeople(); $('ov').classList.add('on'); setTimeout(() => $('m-q').focus(), 50);
+  }
+  function drawPeople(){
+    const need = CUR.duo ? 2 : 1, qy = $('m-q').value.trim().toLowerCase();
+    $('m-people').innerHTML = D.candidates.filter(c => !qy || c.nick.toLowerCase().includes(qy)).map(c => {
+      const self = !CUR.duo && c.id === D.me;
+      return `<button class="person ${SEL.includes(c.id) ? 'sel' : ''}" data-id="${c.id}" ${self ? 'disabled title="No puedes votarte a ti mismo"' : ''}>${ring(c)}<span>${esc(c.nick)}</span></button>`;
+    }).join('') || '<p style="grid-column:1/-1;text-align:center;padding:24px;font-family:var(--serif);font-style:italic;font-size:18px;color:var(--muted)">Nadie con ese nombre.</p>';
+    $('m-hint').textContent = CUR.duo ? (SEL.length === 2 ? 'Dúo elegido' : `Elige a dos · ${SEL.length} de 2`) : (SEL.length ? (byId[SEL[0]] || {}).nick : 'Elige a un nominado');
+    $('m-ok').disabled = SEL.length !== need;
+    document.querySelectorAll('.person[data-id]').forEach(b => b.addEventListener('click', () => {
+      const id = +b.dataset.id;
+      if (SEL.includes(id)) SEL = SEL.filter(x => x !== id);
+      else if (need === 1) SEL = [id];
+      else { SEL.push(id); if (SEL.length > 2) SEL.shift(); }
+      drawPeople();
+    }));
+  }
+  const closePick = () => $('ov').classList.remove('on');
+  async function save(picks){
+    const before = D.categories.filter(c => (D.votes[c.id] || []).length).length;
+    try { await SQC.api('/awards/vote', { method:'POST', body:{ category: CUR.id, picks } }); }
+    catch (e) { toast(e.message || 'No se pudo guardar', true); return; }
+    if (picks.length) D.votes[CUR.id] = picks; else delete D.votes[CUR.id];
+    closePick(); render();
+    const done = D.categories.filter(c => (D.votes[c.id] || []).length).length;
+    if (done === D.categories.length && before < done){ sparkle(); toast('Votaste en todas las categorías. Gracias.'); }
+    else toast(picks.length ? 'Voto registrado' : 'Voto retirado');
+  }
+  $('m-x').addEventListener('click', closePick);
+  $('ov').addEventListener('click', e => { if (e.target.id === 'ov') closePick(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePick(); });
+  $('m-q').addEventListener('input', drawPeople);
+  $('m-ok').addEventListener('click', () => save(SEL));
+  $('m-clear').addEventListener('click', () => save([]));
+
+  (async function load(){
+    const tok = (() => { try { return localStorage.getItem('sqc_token'); } catch (e) { return null; } })();
+    const closed = html => { $('gate').style.display = ''; $('gate').innerHTML = html; document.querySelector('.sec-h').style.display = 'none'; document.querySelector('.note').style.display = 'none'; document.querySelector('.facts').style.display = 'none'; };
+    if (!tok){ closed('<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>. Inicia sesión con tu cuenta para votar.</p><a class="btn-gold" href="cuenta.html">Iniciar sesión</a>'); return; }
+    try { D = await SQC.api('/awards'); }
+    catch (e) { closed(/organizaci/i.test(e.message || '') ? '<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>.</p>' : '<p>No se pudo cargar la votación. Intenta de nuevo en un momento.</p>'); return; }
+    D.votes = D.votes || {}; D.candidates.forEach(c => byId[c.id] = c);
+    render();
+  })();
+</script>
+</body>
+</html>

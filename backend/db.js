@@ -294,6 +294,14 @@ async function init(){
     -- Jugadores del torneo SoloBoom (aurea.gg/soloboom): cuenta del torneo (#SB6) y sus cuentas de Riot vinculadas,
     -- con sus canales. Si alguien de la org se los cruza, el overlay y Live Games los marcan (y su stream si está en vivo).
     -- Confesiones anónimas (Herramientas). user_id se guarda SOLO para limitar envíos y moderar: nunca se muestra.
+    -- LeagueUch Awards: un voto por usuario de la org y categoría (picks = ids de users; 2 en "Dúo inseparable").
+    CREATE TABLE IF NOT EXISTS awards_votes (
+      user_id    INTEGER NOT NULL,
+      category   TEXT NOT NULL,
+      picks      INTEGER[] NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT now(),
+      PRIMARY KEY (user_id, category)
+    );
     CREATE TABLE IF NOT EXISTS confessions (
       id         SERIAL PRIMARY KEY,
       user_id    INTEGER,

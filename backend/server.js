@@ -2942,6 +2942,61 @@ const AN_CACHE = {};
 // ================= CONFESIONES ANÓNIMAS (solo org) =================
 // Nadie ve quién escribió qué: el id del autor queda guardado solo para el límite de envíos y por si hay que moderar.
 const CONF_HITS = new Map();   // uid -> [timestamps]
+// ---- LeagueUch Awards 2026: votación de la org (cada jugador vota 1 por categoría; no a sí mismo). Resultados solo admin. ----
+const LU_AWARDS = [
+  { id:'leagueuch',  name:'LeagueUch del año',        icon:'🏆', desc:'El jugador que marcó el 2026.' },
+  { id:'mochila',    name:'La mochila más pesada',    icon:'🎒', desc:'Al que más hubo que cargar en la espalda.' },
+  { id:'victima',    name:'Mayor víctima',            icon:'🎯', desc:'El blanco favorito de todas las bromas.' },
+  { id:'coach',      name:'Mejor coach',              icon:'🧠', desc:'Explica, enseña y te hace mejor jugador.' },
+  { id:'companero',  name:'Mejor compañero',          icon:'🤝', desc:'El que siempre quieres en tu equipo.' },
+  { id:'duo',        name:'Dúo inseparable',          icon:'👯', desc:'Dos que nunca hacen cola por separado.', duo:true },
+  { id:'gracioso',   name:'Más gracioso',             icon:'😂', desc:'El que más risas sacó en el Discord.' },
+  { id:'mental',     name:'Mental inquebrantable',    icon:'🧘', desc:'Nada lo tiltea. Ni un 0/10 en lane.' },
+  { id:'cristal',    name:'Mental de cristal',        icon:'💔', desc:'Se rompe con el primer first blood.' },
+  { id:'troll',      name:'Troll de las SoloQ',       icon:'🤡', desc:'Picks, builds y jugadas que nadie entiende.' },
+  { id:'toxico',     name:'Más tóxico',               icon:'☢️', desc:'Chat de todos, siempre encendido.' },
+  { id:'mentalista', name:'Más mentalista',           icon:'🔮', desc:'Siempre tiene una teoría sobre el mental.' },
+  { id:'pala',       name:'Más alérgico a la pala',   icon:'🪏', desc:'Le hace el quite a la pala como nadie.' },
+];
+const LU_AWARDS_BY_ID = Object.fromEntries(LU_AWARDS.map(a => [a.id, a]));
+// Vista previa: por ahora solo la ven estos usuarios (1 = SionAntisionista, 13 = Maio). Vaciar el Set para abrirla a toda la org.
+const LU_AWARDS_PREVIEW = new Set([1, 13]);
+async function awardsGate(req, res, next){
+  if (!LU_AWARDS_PREVIEW.size) return next();
+  const uid = await optionalUid(req);
+  if (uid && LU_AWARDS_PREVIEW.has(uid)) return next();
+  res.status(403).json({ error:'Solo para jugadores de la organización', orgOnly: true });
+}
+app.get('/api/awards', orgOnly, awardsGate, wrap(async (req, res) => {   // solo la org (ni siquiera las categorías son públicas)
+  res.set('Cache-Control', 'private, no-store'); res.set('CDN-Cache-Control', 'no-store');
+  const users = await q('SELECT id, nickname, avatar FROM users WHERE coalesce(nickname,\'\')<>\'\' ORDER BY lower(nickname)');
+  const uid = await optionalUid(req); const me = uid, votes = {};
+  {
+    for (const r of await q('SELECT category, picks FROM awards_votes WHERE user_id=$1', [uid])) votes[r.category] = r.picks; }
+  const voters = (await q1('SELECT count(DISTINCT user_id)::int n FROM awards_votes')).n;
+  res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, voters });
+}));
+app.post('/api/awards/vote', auth, orgOnly, awardsGate, wrap(async (req, res) => {
+  const cat = LU_AWARDS_BY_ID[String((req.body && req.body.category) || '')];
+  if (!cat) return res.status(400).json({ error:'Categoría inválida' });
+  const picks = [...new Set(((req.body && req.body.picks) || []).map(Number).filter(Number.isInteger))];
+  if (!picks.length){ await q('DELETE FROM awards_votes WHERE user_id=$1 AND category=$2', [req.user.id, cat.id]); return res.json({ ok:true, cleared:true }); }
+  if (picks.length !== (cat.duo ? 2 : 1)) return res.status(400).json({ error: cat.duo ? 'Elige a 2 jugadores' : 'Elige a 1 jugador' });
+  if (!cat.duo && picks.includes(req.user.id)) return res.status(400).json({ error:'No puedes votarte a ti mismo' });
+  const ok = await q('SELECT id FROM users WHERE id = ANY($1::int[])', [picks]);
+  if (ok.length !== picks.length) return res.status(400).json({ error:'Jugador inválido' });
+  await q(`INSERT INTO awards_votes (user_id, category, picks, updated_at) VALUES ($1,$2,$3,now())
+           ON CONFLICT (user_id, category) DO UPDATE SET picks=EXCLUDED.picks, updated_at=now()`, [req.user.id, cat.id, picks]);
+  res.json({ ok:true });
+}));
+app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
+  const nick = {}; for (const u of await q('SELECT id, nickname FROM users')) nick[u.id] = u.nickname;
+  const rows = await q('SELECT category, picks FROM awards_votes');
+  const out = LU_AWARDS.map(a => { const t = {};
+    rows.filter(r => r.category === a.id).forEach(r => { const k = (a.duo ? [...r.picks].sort((x, y) => x - y) : r.picks).map(i => nick[i] || '?').join(' + '); t[k] = (t[k] || 0) + 1; });
+    return { id: a.id, name: a.name, results: Object.entries(t).map(([who, n]) => ({ who, n })).sort((x, y) => y.n - x.n) }; });
+  res.json({ voters: new Set(rows.map(r => r.user_id)).size, categories: out });
+}));
 app.get('/api/confessions', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const rows = await q('SELECT id, text, created_at, user_id FROM confessions ORDER BY id DESC LIMIT 200');

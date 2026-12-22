@@ -658,6 +658,24 @@
     animation:betin .35s ease; }
   @keyframes betin{ from{ opacity:0; transform:translateY(12px); } to{ opacity:1; transform:none; } }
   #pat-popup.hidden{ display:none; }
+  #pat-popup.aw-pop{ width:min(268px, calc(100vw - 24px)); border:1px solid rgba(217,180,106,.35); border-radius:4px; box-shadow:0 24px 60px rgba(0,0,0,.6);
+    background:radial-gradient(260px 160px at 50% -40px, rgba(43,86,190,.55), transparent 70%), linear-gradient(180deg,#071a45,#030c24); }
+  .aw-in{ position:relative; padding:26px 22px 20px; text-align:center; }
+  .aw-x{ position:absolute; top:10px; right:10px; width:26px; height:26px; border-radius:50%; background:none; border:1px solid rgba(255,255,255,.12); color:rgba(226,232,245,.6); cursor:pointer; font-size:11px; }
+  .aw-x:hover{ color:#fff; border-color:rgba(217,180,106,.4); }
+  .aw-eb{ font-size:9.5px; font-weight:600; letter-spacing:.38em; text-transform:uppercase; color:#d9b46a; }
+  .aw-rule{ display:flex; align-items:center; gap:10px; margin:12px auto 14px; width:70%; }
+  .aw-rule::before,.aw-rule::after{ content:''; flex:1; height:1px; background:rgba(217,180,106,.3); }
+  .aw-rule b{ width:5px; height:5px; transform:rotate(45deg); border:1px solid #d9b46a; }
+  .aw-t1{ font-family:'Cormorant Garamond',Georgia,serif; font-weight:500; font-size:36px; line-height:.95; background:linear-gradient(180deg,#fff8e6,#f3dfae 40%,#d9b46a); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .aw-t2{ font-family:'Cormorant Garamond',Georgia,serif; font-style:italic; font-size:28px; line-height:1; color:#f4efe4; }
+  .aw-y{ font-family:'Cormorant Garamond',Georgia,serif; font-size:15px; letter-spacing:.4em; padding-left:.4em; color:#f3dfae; margin-top:10px; font-variant-numeric:lining-nums; }
+  .aw-msg{ font-family:'Cormorant Garamond',Georgia,serif; font-style:italic; font-size:16px; line-height:1.35; color:rgba(226,232,245,.68); margin:14px 0 18px; }
+  .aw-btn{ display:block; padding:12px; border-radius:2px; font-size:10.5px; font-weight:700; letter-spacing:.26em; text-transform:uppercase; color:#1b1404; text-decoration:none;
+    background:linear-gradient(180deg,#f3dfae,#d9b46a 60%,#c39a4e); box-shadow:0 8px 22px rgba(217,180,106,.22); }
+  .aw-btn:hover{ box-shadow:0 10px 28px rgba(217,180,106,.36); }
+  .aw-cnt{ margin-top:12px; font-size:10px; font-weight:600; letter-spacing:.2em; text-transform:uppercase; color:rgba(226,232,245,.45); }
+  .aw-cnt b{ color:#f3dfae; }
   @media(max-width:560px){ #pat-popup{ left:10px; right:10px; bottom:10px; width:auto; } }
   .pat-h{ display:flex; align-items:center; gap:7px; padding:9px 12px; background:linear-gradient(180deg,rgba(52,211,153,.16),rgba(52,211,153,.03)); border-bottom:1px solid var(--line); }
   .pat-h .t{ font-size:12px; font-weight:800; letter-spacing:.08em; color:var(--up); }
@@ -683,6 +701,7 @@
 </style>
 <link rel="stylesheet" href="nav.css?v=3">
 <link rel="icon" type="image/png" href="overlay/assets/logo.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&display=swap">
 </head>
 <body>
 
@@ -2311,7 +2330,9 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
     if (d && d.done === true){ done = true; try { localStorage.setItem('sqc_preinscrito', '1'); } catch (e) {} } } catch (e) {} }
   // Jugadores de la org con sesión: el popup "Retírate Maio". Al resto que no se preinscribió: la invitación.
   let org = false; if (tok && window.SQC){ try { const u = await SQC.me(); org = !!(u && !u.external); } catch (e) {} }
-  if (org) initMaio(); else if (!done) initInvite();
+  // Awards: solo a quien el servidor le abre la votación (por ahora vista previa); al resto de la org, el de Maio.
+  if (org){ let aw = null; try { aw = await SQC.api('/awards'); } catch (e) {} if (aw) initAwards(aw); else initMaio(); }
+  else if (!done) initInvite();
 })();
 /* ===== Popup (solo org): la cuenta más alta de SionAntisionista vs Maio#BARD (Maio) ===== */
 function initMaio(){
@@ -2361,6 +2382,27 @@ function initMaio(){
   let closedAt = 0; try { closedAt = +localStorage.getItem(CKEY) || 0; } catch (e) {}
   const remaining = CLOSE_TTL - (Date.now() - closedAt);
   if (closedAt && remaining > 0){ box.classList.add('hidden'); reopenT = setTimeout(open, remaining); } else { open(); setTimeout(paint, 3000); }   // las smurfs llegan un poco después
+}
+/* ===== Popup (solo org): LeagueUch Awards 2026 → awards.html ===== */
+function initAwards(d){
+  const box = document.getElementById('pat-popup'); if (!box) return;
+  const CLOSE_TTL = 30 * 60 * 1000, CKEY = 'awardsClosed';   // tras cerrarla, reaparece a los 30 min
+  box.classList.add('aw-pop');
+  box.innerHTML = `<div class="aw-in"><button class="aw-x" id="aw-x" title="Cerrar">✕</button>
+      <div class="aw-eb">Votación abierta</div><div class="aw-rule"><b></b></div>
+      <div class="aw-t1">LeagueUch</div><div class="aw-t2">Awards</div><div class="aw-y">2026</div>
+      <p class="aw-msg">El LeagueUch del año, la mochila más pesada, el dúo inseparable y diez categorías más.</p>
+      <a class="aw-btn" href="awards.html">Votar ahora</a>
+      <div class="aw-cnt" id="aw-count"></div>
+    </div>`;
+  (function(){ const n = d.categories.filter(c => (d.votes[c.id] || []).length).length; const el = document.getElementById('aw-count');
+    el.innerHTML = n === d.categories.length ? 'Votaste en todas las categorías' : (n ? `Llevas <b>${n}</b> de ${d.categories.length}` : (d.voters ? `<b>${d.voters}</b> ya votaron` : 'Sé el primero en votar')); })();
+  let reopenT = null;
+  const open = () => box.classList.remove('hidden');
+  document.getElementById('aw-x').addEventListener('click', () => { try { localStorage.setItem(CKEY, String(Date.now())); } catch (e) {} box.classList.add('hidden'); clearTimeout(reopenT); reopenT = setTimeout(open, CLOSE_TTL); });
+  let closedAt = 0; try { closedAt = +localStorage.getItem(CKEY) || 0; } catch (e) {}
+  const remaining = CLOSE_TTL - (Date.now() - closedAt);
+  if (closedAt && remaining > 0){ box.classList.add('hidden'); reopenT = setTimeout(open, remaining); } else open();
 }
 function initInvite(){
   const box = document.getElementById('pat-popup'); if (!box) return;
