@@ -2983,6 +2983,7 @@ app.post('/api/awards/vote', auth, orgOnly, awardsGate, wrap(async (req, res) =>
   if (!picks.length){ await q('DELETE FROM awards_votes WHERE user_id=$1 AND category=$2', [req.user.id, cat.id]); return res.json({ ok:true, cleared:true }); }
   if (picks.length !== (cat.duo ? 2 : 1)) return res.status(400).json({ error: cat.duo ? 'Elige a 2 jugadores' : 'Elige a 1 jugador' });
   if (!cat.duo && picks.includes(req.user.id)) return res.status(400).json({ error:'No puedes votarte a ti mismo' });
+  if (cat.id === 'mentalista'){ const e = await q1("SELECT id FROM users WHERE lower(nickname)='elba'"); if (e && picks[0] !== e.id) return res.status(400).json({ error:'En esta categoría solo se puede votar por Elba' }); }
   const ok = await q('SELECT id FROM users WHERE id = ANY($1::int[])', [picks]);
   if (ok.length !== picks.length) return res.status(400).json({ error:'Jugador inválido' });
   await q(`INSERT INTO awards_votes (user_id, category, picks, updated_at) VALUES ($1,$2,$3,now())

@@ -285,7 +285,10 @@
   }
   function drawPeople(){
     const need = CUR.duo ? 2 : 1, qy = $('m-q').value.trim().toLowerCase();
-    $('m-people').innerHTML = D.candidates.filter(c => !qy || c.nick.toLowerCase().includes(qy)).map(c => {
+    // Más mentalista: la única opción es Elba (muchas veces)
+    const elba = D.candidates.find(c => c.nick.toLowerCase() === 'elba');
+    const pool = (CUR.id === 'mentalista' && elba) ? Array(60).fill(elba) : D.candidates;
+    $('m-people').innerHTML = pool.filter(c => !qy || c.nick.toLowerCase().includes(qy)).map(c => {
       const self = !CUR.duo && c.id === D.me;
       return `<button class="person ${SEL.includes(c.id) ? 'sel' : ''}" data-id="${c.id}" ${self ? 'disabled title="No puedes votarte a ti mismo"' : ''}>${ring(c)}<span>${esc(c.nick)}</span></button>`;
     }).join('') || '<p style="grid-column:1/-1;text-align:center;padding:24px;font-family:var(--serif);font-style:italic;font-size:18px;color:var(--muted)">Nadie con ese nombre.</p>';
