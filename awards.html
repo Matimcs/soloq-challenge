@@ -161,7 +161,9 @@
   .spark{ position:fixed; z-index:70; width:4px; height:4px; border-radius:50%; background:var(--gold-hi); box-shadow:0 0 10px var(--gold); pointer-events:none; animation:sp 1.6s ease-out forwards; }
   @keyframes sp{ to{ transform:translate(var(--dx), var(--dy)); opacity:0; } }
 
-  @media (max-width:900px){ .grid{ grid-template-columns:repeat(2, 1fr); } }
+  /* si la última fila queda con una sola tarjeta, ocupa todo el ancho */
+  @media (min-width:901px){ .grid > .cat:last-child:nth-child(3n+2){ grid-column:1 / -1; } }
+  @media (max-width:900px){ .grid{ grid-template-columns:repeat(2, 1fr); } .grid > .cat:last-child:nth-child(2n){ grid-column:1 / -1; } }
   @media (max-width:600px){
     .grid{ grid-template-columns:1fr; } .hero{ padding:62px 0 46px; } .fact{ padding:0 16px; } .fact b{ font-size:28px; }
     .progress{ border-radius:14px; } .cat{ min-height:0; } .mh, .mf{ padding-left:20px; padding-right:20px; } .search{ margin:0 20px 14px; } .people{ padding:6px 20px 16px; }
