@@ -2944,7 +2944,7 @@ const AN_CACHE = {};
 const CONF_HITS = new Map();   // uid -> [timestamps]
 // ---- LeagueUch Awards 2026: votación de la org (cada jugador vota 1 por categoría; no a sí mismo). Resultados solo admin. ----
 const LU_AWARDS = [
-  { id:'leagueuch',  name:'LeagueUch del año',        icon:'🏆', desc:'El jugador que marcó el 2026.' },
+  { id:'leagueuch',  name:'LeagueUch del año',        icon:'🏆', desc:'No es el mejor jugador: es quien mejor representa el espíritu de la organización.' },
   { id:'mochila',    name:'La mochila más pesada',    icon:'🎒', desc:'Al que más hubo que cargar en la espalda.' },
   { id:'victima',    name:'Mayor víctima',            icon:'🎯', desc:'El blanco favorito de todas las bromas.' },
   { id:'coach',      name:'Mejor coach',              icon:'🧠', desc:'Explica, enseña y te hace mejor jugador.' },
