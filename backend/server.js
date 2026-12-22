@@ -2959,8 +2959,8 @@ const LU_AWARDS = [
   { id:'pala',       name:'Más alérgico a la pala',   icon:'🪏', desc:'Le hace el quite a la pala como nadie.' },
 ];
 const LU_AWARDS_BY_ID = Object.fromEntries(LU_AWARDS.map(a => [a.id, a]));
-// Vista previa: por ahora solo la ven estos usuarios (1 = SionAntisionista, 13 = Maio). Vaciar el Set para abrirla a toda la org.
-const LU_AWARDS_PREVIEW = new Set([1, 13]);
+// Vista previa: por ahora solo la ven estos usuarios (1 = SionAntisionista, 13 = Maio, 8 = matotomatoxd). Vaciar el Set para abrirla a toda la org.
+const LU_AWARDS_PREVIEW = new Set([1, 13, 8]);
 async function awardsGate(req, res, next){
   if (!LU_AWARDS_PREVIEW.size) return next();
   const uid = await optionalUid(req);
