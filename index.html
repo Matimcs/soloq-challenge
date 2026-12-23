@@ -2396,7 +2396,7 @@ function initAwards(d){
       <div class="aw-cnt" id="aw-count"></div>
     </div>`;
   (function(){ const n = d.categories.filter(c => (d.votes[c.id] || []).length).length; const el = document.getElementById('aw-count');
-    el.innerHTML = n === d.categories.length ? 'Votaste en todas las categorías' : (n ? `Llevas <b>${n}</b> de ${d.categories.length}` : (d.voters ? `<b>${d.voters}</b> ya votaron` : 'Sé el primero en votar')); })();
+    el.innerHTML = d.submitted ? 'Ya enviaste tu votación' : (n ? `Llevas <b>${n}</b> de ${d.categories.length} · sin enviar` : (d.voters ? `<b>${d.voters}</b> ya votaron` : 'Sé el primero en votar')); })();
   let reopenT = null;
   const open = () => box.classList.remove('hidden');
   document.getElementById('aw-x').addEventListener('click', () => { try { localStorage.setItem(CKEY, String(Date.now())); } catch (e) {} box.classList.add('hidden'); clearTimeout(reopenT); reopenT = setTimeout(open, CLOSE_TTL); });

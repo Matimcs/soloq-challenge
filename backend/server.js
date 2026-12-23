@@ -2968,36 +2968,51 @@ async function awardsGate(req, res, next){
   if (uid && LU_AWARDS_PREVIEW.has(uid)) return next();
   res.status(403).json({ error:'Solo para jugadores de la organización', orgOnly: true });
 }
+// Papeleta completa: un voto solo cuenta si tiene TODAS las categorías (se envía de una vez con /api/awards/submit).
+const luComplete = rows => LU_AWARDS.every(a => rows.some(r => r.category === a.id));
 app.get('/api/awards', orgOnly, awardsGate, wrap(async (req, res) => {   // solo la org (ni siquiera las categorías son públicas)
   res.set('Cache-Control', 'private, no-store'); res.set('CDN-Cache-Control', 'no-store');
   const users = await q('SELECT id, nickname, avatar FROM users WHERE coalesce(nickname,\'\')<>\'\' ORDER BY lower(nickname)');
-  const uid = await optionalUid(req); const me = uid, votes = {};
-  {
-    for (const r of await q('SELECT category, picks FROM awards_votes WHERE user_id=$1', [uid])) votes[r.category] = r.picks; }
-  const voters = (await q1('SELECT count(DISTINCT user_id)::int n FROM awards_votes')).n;
-  res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, voters });
+  const me = await optionalUid(req), votes = {};
+  const mine = await q('SELECT category, picks FROM awards_votes WHERE user_id=$1', [me]);
+  mine.forEach(r => { votes[r.category] = r.picks; });
+  const all = await q('SELECT user_id, category FROM awards_votes');
+  const byU = {}; all.forEach(r => (byU[r.user_id] = byU[r.user_id] || []).push(r));
+  const voters = Object.values(byU).filter(luComplete).length;
+  res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, submitted: luComplete(mine), voters });
 }));
-app.post('/api/awards/vote', auth, orgOnly, awardsGate, wrap(async (req, res) => {
-  const cat = LU_AWARDS_BY_ID[String((req.body && req.body.category) || '')];
-  if (!cat) return res.status(400).json({ error:'Categoría inválida' });
-  const picks = [...new Set(((req.body && req.body.picks) || []).map(Number).filter(Number.isInteger))];
-  if (!picks.length){ await q('DELETE FROM awards_votes WHERE user_id=$1 AND category=$2', [req.user.id, cat.id]); return res.json({ ok:true, cleared:true }); }
-  if (picks.length !== (cat.duo ? 2 : 1)) return res.status(400).json({ error: cat.duo ? 'Elige a 2 jugadores' : 'Elige a 1 jugador' });
-  if (!cat.duo && picks.includes(req.user.id)) return res.status(400).json({ error:'No puedes votarte a ti mismo' });
-  if (cat.id === 'mentalista'){ const e = await q1("SELECT id FROM users WHERE lower(nickname)='elba'"); if (e && picks[0] !== e.id) return res.status(400).json({ error:'En esta categoría solo se puede votar por Elba' }); }
-  const ok = await q('SELECT id FROM users WHERE id = ANY($1::int[])', [picks]);
-  if (ok.length !== picks.length) return res.status(400).json({ error:'Jugador inválido' });
-  await q(`INSERT INTO awards_votes (user_id, category, picks, updated_at) VALUES ($1,$2,$3,now())
-           ON CONFLICT (user_id, category) DO UPDATE SET picks=EXCLUDED.picks, updated_at=now()`, [req.user.id, cat.id, picks]);
+// Envía la papeleta COMPLETA (todas las categorías). Reemplaza la anterior si ya había votado.
+app.post('/api/awards/submit', auth, orgOnly, awardsGate, wrap(async (req, res) => {
+  const body = (req.body && req.body.votes) || {};
+  const elba = await q1("SELECT id FROM users WHERE lower(nickname)='elba'");
+  const valid = new Set((await q('SELECT id FROM users')).map(u => u.id));
+  const rows = [];
+  for (const cat of LU_AWARDS){
+    const picks = [...new Set((Array.isArray(body[cat.id]) ? body[cat.id] : []).map(Number).filter(Number.isInteger))];
+    if (!picks.length) return res.status(400).json({ error: 'Te falta votar en: ' + cat.name });
+    if (picks.length !== (cat.duo ? 2 : 1)) return res.status(400).json({ error: cat.name + ': ' + (cat.duo ? 'elige a 2 jugadores' : 'elige a 1 jugador') });
+    if (!cat.duo && picks.includes(req.user.id)) return res.status(400).json({ error: cat.name + ': no puedes votarte a ti mismo' });
+    if (cat.id === 'mentalista' && elba && picks[0] !== elba.id) return res.status(400).json({ error:'En Más mentalista solo se puede votar por Elba' });
+    if (!picks.every(i => valid.has(i))) return res.status(400).json({ error: cat.name + ': jugador inválido' });
+    rows.push({ cat: cat.id, picks });
+  }
+  // una sola sentencia (atómica): todas las categorías o ninguna
+  await q(`INSERT INTO awards_votes (user_id, category, picks, updated_at)
+           SELECT $1, x.cat, x.picks, now() FROM jsonb_to_recordset($2::jsonb) AS x(cat text, picks int[])
+           ON CONFLICT (user_id, category) DO UPDATE SET picks=EXCLUDED.picks, updated_at=now()`, [req.user.id, JSON.stringify(rows)]);
+  await q('DELETE FROM awards_votes WHERE user_id=$1 AND NOT (category = ANY($2::text[]))', [req.user.id, LU_AWARDS.map(a => a.id)]);
   res.json({ ok:true });
 }));
 app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
   const nick = {}; for (const u of await q('SELECT id, nickname FROM users')) nick[u.id] = u.nickname;
-  const rows = await q('SELECT category, picks FROM awards_votes');
+  const all = await q('SELECT user_id, category, picks FROM awards_votes');
+  const byU = {}; all.forEach(r => (byU[r.user_id] = byU[r.user_id] || []).push(r));
+  const done = new Set(Object.keys(byU).filter(u => luComplete(byU[u])).map(Number));
+  const rows = all.filter(r => done.has(r.user_id));   // solo papeletas completas
   const out = LU_AWARDS.map(a => { const t = {};
     rows.filter(r => r.category === a.id).forEach(r => { const k = (a.duo ? [...r.picks].sort((x, y) => x - y) : r.picks).map(i => nick[i] || '?').join(' + '); t[k] = (t[k] || 0) + 1; });
     return { id: a.id, name: a.name, results: Object.entries(t).map(([who, n]) => ({ who, n })).sort((x, y) => y.n - x.n) }; });
-  res.json({ voters: new Set(rows.map(r => r.user_id)).size, categories: out });
+  res.json({ voters: done.size, incomplete: Object.keys(byU).length - done.size, categories: out });
 }));
 app.get('/api/confessions', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
