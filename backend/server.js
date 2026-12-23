@@ -974,8 +974,9 @@ app.get('/api/player/:riotid', wrap(async (req,res) => {
         // 'end' contradice el resultado (por un desfase del runner al juntarse 2 partidas o un
         // remake), no lo mostramos en vez de mostrar un ±LP incoherente (victoria −23, derrota +17).
         history.forEach(h => {
-          if (h.noLp || h.remake){ h.lp = 0; return; }   // derrota sin LP o remake: 0 exacto, lo dice Riot
           const g = byEnd[h.end];
+          if (g && g.refunded && !h.win){ h.refunded = g.refunded; h.noLp = true; h.lp = 0; return; }   // LP devuelto por Riot
+          if (h.noLp || h.remake){ h.lp = 0; return; }   // derrota sin LP o remake: 0 exacto, lo dice Riot
           if (g && ((h.win && g.delta >= 0) || (!h.win && g.delta <= 0))){
             h.lp = g.delta; h.aegis = g.delta > 0 && med > 0 && g.delta >= 1.8*med;
           }
@@ -5050,8 +5051,10 @@ function startEmbeddedRunner(){
         const c = cur[puuid] || (cur[puuid] = { games:[], lpGames:[], lastAbsLP:null });
         // Une el seed (línea base) con lo YA acumulado, sin perder partidas (dedup por end+delta).
         const seen = new Set(), merged = [];
+        const refEnds = new Set((c.lpGames || []).filter(g => g && g.refunded).map(g => g.end));   // LP devuelto: manda la versión nueva
         for (const g of [...(c.lpGames || []), ...(s.lpGames || [])]){
           if (!g || g.end == null) continue;
+          if (refEnds.has(g.end) && !g.refunded) continue;
           const k = g.end + '|' + (g.delta || 0);
           if (seen.has(k)) continue; seen.add(k); merged.push(g);
         }

@@ -216,6 +216,11 @@ const LP_FIX = { 1795717238889: 20, 1795721499246: 20, 1795724448678: 40,   // M
 for (const pu of Object.keys(matchStore)){ const st = matchStore[pu]; if (!st || !Array.isArray(st.lpGames)) continue;
   for (const g of st.lpGames){ const v = g && LP_FIX[+g.end]; if (v == null || g.fixed) continue;
     g.delta = v; g.fixed = true; delete g.est; delete g.batch; if (v >= 35) st.aegisTotal = (st.aegisTotal || 0) + 1; } }
+// LP devuelto ANTES de existir la detección automática (Riot sancionó a un compañero): la derrota pasa a 0 LP.
+const REFUND_FIX = new Set([1797983942346]);   // k1sseshugs 22-dic, Nautilus (Cinnamon023n sancionado, +21 devuelto)
+for (const pu of Object.keys(matchStore)){ const st = matchStore[pu]; if (!st || !Array.isArray(st.lpGames)) continue;
+  for (const g of st.lpGames) if (g && !g.win && !g.refunded && g.delta < 0 && REFUND_FIX.has(+g.end)) { g.refunded = g.delta; g.delta = 0; }
+  for (const g of (st.games || [])) if (g && REFUND_FIX.has(+g.end)) g.refunded = true; }
 const encounterStore = loadJSON(ENC_FILE, {}); // matchId -> { id, end, players:[{nm,rid,win,champ}] }
 const REGION_FILE = path.join(CACHE_DIR, 'regions.json');
 const regionStore = loadJSON(REGION_FILE, {}); // puuid -> plataforma real (la2, br1, na1…) para league/spectator
@@ -463,7 +468,7 @@ const median = a => { if(!a.length) return null; const s=[...a].sort((x,y)=>x-y)
 const SESSION_GAP = 5 * 60 * 60 * 1000;
 function computeSession(games, lpGames){
   if (!games || !games.length) return { w:0, l:0, lp:0 };
-  const sorted = games.filter(g => g.end && !g.void && !g.remake).sort((a,b) => b.end - a.end);   // nuevas→viejas (sin anuladas)
+  const sorted = games.filter(g => g.end && !g.void && !g.remake && !g.refunded).sort((a,b) => b.end - a.end);   // nuevas→viejas (sin anuladas)
   if (!sorted.length || (Date.now() - sorted[0].end) >= SESSION_GAP) return { w:0, l:0, lp:0 };
   const ses = [sorted[0]];
   for (let i = 1; i < sorted.length; i++){
@@ -506,6 +511,13 @@ function splitLp(store, list, net){
   if (wins.length === 1 && resid >= 0.6 * magW) { est[wins[0]] += resid; return { est, aegisIdx: wins[0] }; }
   const vivas = list.filter(g => !g.remake).length || 1;
   return { est: est.map((d, i) => list[i].remake ? 0 : Math.round(d + resid / vivas)), aegisIdx: -1 };
+}
+// Derrota a la que corresponde una subida de LP SIN partida nueva: la más reciente de las últimas 24 h cuyo −LP coincide (±2)
+// con la subida. Riot devuelve el LP cuando sanciona a un compañero por conducta disruptiva (llega horas después).
+function refundOf(store, net){
+  const now = Date.now();
+  return store.lpGames.find(g => g && !g.win && !g.remake && !g.refunded && !g.pending && g.delta < 0 && g.end
+    && now - g.end < 24 * 3600 * 1000 && Math.abs(-g.delta - net) <= 2) || null;
 }
 function markNoLp(puuid, end, on){
   if (!pgPool || !puuid || !end) return;
@@ -621,6 +633,13 @@ async function updatePlayerStats(puuid, entry, rid){
         for (let i = 0; i < N; i++) store.lpGames.unshift({ win: list[i].win, delta: est[i], end: list[i].end, est: !list[i].remake, remake: list[i].remake, batch });
       }
       store.lpGames = store.lpGames.slice(0, 40);
+    } else if (N === 0 && net > 0 && !(store.lpGames[0] && store.lpGames[0].zeroAt && store.lpGames[0].win) && refundOf(store, net)) {
+      // LP DEVUELTO: Riot sancionó a un compañero de una derrota reciente y devolvió el LP (horas después, sin partida nueva).
+      // La derrota queda en 0 LP y deja de contar como derrota (igual que una mitigada). No se reparte en lotes ni es aegis.
+      const g = refundOf(store, net);
+      g.refunded = g.delta; g.delta = 0; delete g.est; delete g.batch;
+      const sg = store.games.find(x => x.end === g.end); if (sg) sg.refunded = true;
+      markNoLp(puuid, g.end, true);
     } else if (N === 0 && net !== 0 && Math.abs(net) <= 60) {
       // Sin partidas nuevas pero el LP se movió: si hace poco se estimó un lote de varias partidas, es LP que Riot sumó tarde
       // (antes quedaba +9/+9 en vez de +19/+19). Se re-reparte el lote con el neto completo. Si no hay lote reciente (p. ej.
@@ -678,7 +697,7 @@ async function updatePlayerStats(puuid, entry, rid){
     down: lossD.length ? lossD[0] : null,
     aegis: store.aegisTotal || 0,                                    // aegis PERMANENTE (acumulado)
     session: computeSession(store.games, store.lpGames),
-    recent: store.games.slice(0, 5).map(g => g.remake ? { win: false, remake: true, champ: g.champ } : { win: g.win, champ: g.champ }),   // últimas 5 (borde + campeón)
+    recent: store.games.slice(0, 5).map(g => (g.remake || g.refunded) ? { win: false, remake: true, champ: g.champ } : { win: g.win, champ: g.champ }),   // últimas 5 (borde + campeón)
   };
 }
 
