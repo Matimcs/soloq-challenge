@@ -540,6 +540,16 @@ async function init(){
       user_id    INTEGER,
       created_at TIMESTAMPTZ DEFAULT now()
     );
+    -- Overlays vinculados a una cuenta de la web. Solo se guarda el hash del token. tv = token_version del usuario al
+    -- vincular: si cambia la contraseña, sus overlays quedan desvinculados.
+    CREATE TABLE IF NOT EXISTS overlay_devices (
+      id         SERIAL PRIMARY KEY,
+      user_id    INTEGER NOT NULL,
+      token_hash TEXT UNIQUE NOT NULL,
+      tv         INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT now(),
+      last_seen  TIMESTAMPTZ DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS team_captains (
       team    TEXT NOT NULL,
       user_id INTEGER NOT NULL,

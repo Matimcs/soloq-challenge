@@ -665,7 +665,7 @@
 
 <script src="players.js"></script>
 <script src="sfx.js?v=20261127"></script>
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
   const $ = id => document.getElementById(id);
   const esc = s => (s==null?'':String(s)).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -732,7 +732,7 @@
     return `${T[ti]} ${D[di]} ${rem - di * 100} PL`; }
   const anRank = p => p.isAvg ? anAbsLabel(p.abs) : (!p.tier || p.tier === 'UNRANKED') ? 'Sin rango' : `${AN_TIER[p.tier] || p.tier}${p.div ? ' ' + p.div : ''} ${p.lp} PL`;
   const anDDV = (window.SQC_DATA && window.SQC_DATA.ddragonVersion) || '16.15.1';
-  const anChamp = c => c ? `https://ddragon.leagueoflegends.com/cdn/${anDDV}/img/champion/${({FiddleSticks:'Fiddlesticks'})[c] || c}.png` : '';
+  const anChamp = c => c ? `https://ddragon.leagueoflegends.com/cdn/${anDDV}/img/champion/${encodeURIComponent(({FiddleSticks:'Fiddlesticks'})[c] || c)}.png` : '';
   const anPool = () => (AN.data && AN.data.players || []).filter(x => x.games >= 5);
   // Promedio de los jugadores del challenge cuyo rol principal es ese (se comporta como un "jugador" más).
   function anRoleAvg(role){
@@ -788,7 +788,7 @@
       const col = AN_COL[key], pts = AN_AXES.map((ax, i) => pt(i, anPct(p, ax.k) / 100));
       g += `<polygon points="${pts.map(q => q.map(v => v.toFixed(1)).join(',')).join(' ')}" fill="${col}" fill-opacity=".16" stroke="${col}" stroke-width="2" stroke-linejoin="round" ${key === 'b' ? 'stroke-dasharray="6 4"' : ''}/>`;
       g += pts.map((q, i) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="4" fill="${col}" stroke="#0b0c10" stroke-width="2"/>
-        <circle class="an-hit" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="11" fill="transparent" data-tip="${esc(`<b>${anLabel(p)}</b> · ${AN_AXES[i].lbl}: ${AN_AXES[i].fmt(p[AN_AXES[i].k] || 0, p)} · percentil ${anPct(p, AN_AXES[i].k)}`)}"/>`).join('');
+        <circle class="an-hit" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="11" fill="transparent" data-tip="${esc(`<b>${esc(anLabel(p))}</b> · ${AN_AXES[i].lbl}: ${AN_AXES[i].fmt(p[AN_AXES[i].k] || 0, p)} · percentil ${anPct(p, AN_AXES[i].k)}`)}"/>`).join('');
     });
     return `<svg class="an-radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="Polígono comparativo por percentil">${g}</svg>`;
   }
@@ -826,7 +826,7 @@
       lines.forEach(s => { const n = s.vals.length, X = i => n === 1 ? (L + W - Rr) / 2 : L + i * (W - L - Rr) / (n - 1), col = AN_COL[s.key];
         g += `<polyline points="${s.vals.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${s.key === 'b' ? 'stroke-dasharray="6 4"' : ''}/>`;
         g += `<circle cx="${X(n - 1).toFixed(1)}" cy="${Y(s.vals[n - 1]).toFixed(1)}" r="4" fill="${col}" stroke="#0b0c10" stroke-width="2"/>`;
-        g += s.vals.map((v, i) => `<circle class="an-hit" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="9" fill="transparent" data-tip="${esc(`<b>${anLabel(s.p)}</b> · ${m.lbl}: ${m.fmt(v)} · ${s.gs[i].champ} · ${fdate(s.gs[i].end)}`)}"/>`).join(''); });
+        g += s.vals.map((v, i) => `<circle class="an-hit" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="9" fill="transparent" data-tip="${esc(`<b>${esc(anLabel(s.p))}</b> · ${m.lbl}: ${m.fmt(v)} · ${esc(s.gs[i].champ)} · ${fdate(s.gs[i].end)}`)}"/>`).join(''); });
       g += `<text x="${L}" y="${H - 3}" font-size="9" fill="rgba(255,255,255,.34)">más antigua</text><text x="${W - Rr}" y="${H - 3}" text-anchor="end" font-size="9" fill="rgba(255,255,255,.34)">más reciente</text>`;
       const avgOf = s => s.vals.reduce((a, b) => a + b, 0) / s.vals.length;
       const leg = lines.map(s => `<span>${anSw(s.key)}${m.fmt(avgOf(s))}</span>`).concat(ref ? [`<span>${anSw(ref.key)}${m.fmt(ref.p[m.k])}</span>`] : []).join('');
@@ -1275,7 +1275,7 @@
       document.addEventListener('keydown', e => { if (e.key === 'Escape') box.style.display = 'none'; }); }
     box.style.display = ''; box.innerHTML = `<div class="rkx-dbox"><div class="loading" style="padding:40px 0">Cargando partida…</div></div>`;
     let d; try { d = await SQC.api('/ranked/match/' + id); } catch (e) { box.innerHTML = `<div class="rkx-dbox"><div class="fv-note">${esc(e.message)}</div><button class="fv-btn" data-close>Cerrar</button></div>`; return; }
-    const item = i => `<img class="it" src="https://ddragon.leagueoflegends.com/cdn/${anDDV}/img/item/${i}.png" alt="" loading="lazy">`;
+    const item = i => `<img class="it" src="https://ddragon.leagueoflegends.com/cdn/${anDDV}/img/item/${encodeURIComponent(i)}.png" alt="" loading="lazy">`;
     const fmtK = v => v == null ? '–' : v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v);
     const maxDmg = Math.max(1, ...d.teams.flatMap(t => t.players.map(p => p.dmg || 0)));
     const team = t => `<div class="rkx-dteam ${t.side} ${t.won ? 'won' : ''}">

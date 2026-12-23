@@ -2,6 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: https://ddragon.leagueoflegends.com; media-src 'self' file: data:; font-src 'self' data:; base-uri 'none'; form-action 'none'">
 <style>
   html,body{ margin:0; background:transparent; overflow:hidden; user-select:none;
     font-family:'Segoe UI',system-ui,-apple-system,sans-serif; color:#fff; }
@@ -27,19 +28,7 @@
     </div>
     <div class="bar" id="barwrap"><span id="bar"></span></div>
   </div>
-<script>
-  const { ipcRenderer } = require('electron');
-  let clickable = false;
-  ipcRenderer.on('upd', (_e, d) => {
-    document.getElementById('s').textContent = d.text || '';
-    const bw = document.getElementById('barwrap'), b = document.getElementById('bar');
-    if (d.pct != null){ bw.style.display = 'block'; b.style.width = Math.max(0, Math.min(100, d.pct)) + '%'; }
-    else { bw.style.display = 'none'; }
-    clickable = !!d.clickable;
-    document.body.classList.toggle('clickable', clickable);
-  });
-  // Fallback de instalación manual: si la tarjeta está en modo clicable, un clic abre el instalador.
-  document.querySelector('.card').addEventListener('click', () => { if (clickable) ipcRenderer.send('upd-install'); });
-</script>
+<script src="ui/common.js"></script>
+<script src="ui/update.js"></script>
 </body>
 </html>

@@ -163,7 +163,7 @@
   </main>
   <div class="det" id="det"><div class="dbox" id="dbox"></div></div>
 
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
   const $ = id => document.getElementById(id);
   const esc = s => (s == null ? '' : String(s)).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -185,9 +185,9 @@
     const rune = {}; (rr || []).forEach(st => { rune[st.id] = { icon: st.icon, name: st.name }; st.slots.forEach(sl => sl.runes.forEach(r => { rune[r.id] = { icon: r.icon, name: r.name }; })); });
     S.dd = { ver, champ, champName, spell, rune, roles }; return S.dd;
   }
-  const cIcon = id => { const d = S.dd; if (!d || !id) return ''; const k = /^\d+$/.test(String(id)) ? d.champ[id] : id; return k ? `https://ddragon.leagueoflegends.com/cdn/${d.ver}/img/champion/${k}.png` : ''; };
+  const cIcon = id => { const d = S.dd; if (!d || !id) return ''; const k = /^\d+$/.test(String(id)) ? d.champ[id] : id; return k ? `https://ddragon.leagueoflegends.com/cdn/${d.ver}/img/champion/${encodeURIComponent(k)}.png` : ''; };
   const cName = id => { const d = S.dd; if (!d || !id) return ''; const k = /^\d+$/.test(String(id)) ? d.champ[id] : id; return d.champName[k] || k || ''; };
-  const iIcon = id => id ? `<img src="https://ddragon.leagueoflegends.com/cdn/${S.dd.ver}/img/item/${id}.png" alt="" loading="lazy">` : '<i></i>';
+  const iIcon = id => id ? `<img src="https://ddragon.leagueoflegends.com/cdn/${S.dd.ver}/img/item/${encodeURIComponent(id)}.png" alt="" loading="lazy">` : '<i></i>';
   const sIcon = id => S.dd.spell[id] ? `<img src="https://ddragon.leagueoflegends.com/cdn/${S.dd.ver}/img/spell/${S.dd.spell[id]}" alt="">` : '';
   const rIcon = (id, cls) => S.dd.rune[id] ? `<img class="${cls || ''}" src="https://ddragon.leagueoflegends.com/cdn/img/${S.dd.rune[id].icon}" alt="" title="${esc(S.dd.rune[id].name)}">` : '';
   const SHARD = { 5008:'Fuerza adaptable', 5005:'Velocidad de ataque', 5007:'Aceleración de habilidades', 5002:'Armadura', 5003:'Resistencia mágica', 5001:'Vida (escalable)', 5010:'Velocidad de movimiento', 5011:'Vida', 5013:'Tenacidad' };

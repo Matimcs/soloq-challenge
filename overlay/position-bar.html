@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' file: data: https://ddragon.leagueoflegends.com; media-src 'self' file: data:; font-src 'self' data:; base-uri 'none'; form-action 'none'">
 <style>
   *{ box-sizing:border-box; margin:0; }
   html,body{ height:100%; background:transparent; overflow:hidden; }
@@ -27,10 +28,7 @@
     <button class="reset" id="reset">↺ Reponer</button>
     <button class="done" id="done">✓ Listo</button>
   </div>
-<script>
-  const { ipcRenderer } = require('electron');
-  document.getElementById('done').addEventListener('click', () => ipcRenderer.send('pos-done'));
-  document.getElementById('reset').addEventListener('click', () => ipcRenderer.send('pos-reset'));
-</script>
+<script src="ui/common.js"></script>
+<script src="ui/position-bar.js"></script>
 </body>
 </html>

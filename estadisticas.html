@@ -234,7 +234,7 @@
   </main>
 
 <script src="players.js"></script>
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
   let DATA = null;
   const $ = id => document.getElementById(id);
@@ -674,7 +674,7 @@
   let SBS = null, SBF = 'all', SBQ = '';   // SBQ: búsqueda por jugador en el historial
   const sbPct = (w, n) => n ? Math.round(w / n * 100) : 0;
   const sbDDV = (window.SQC_DATA && window.SQC_DATA.ddragonVersion) || '16.15.1';
-  const sbChamp = c => c ? `<img src="https://ddragon.leagueoflegends.com/cdn/${sbDDV}/img/champion/${({FiddleSticks:'Fiddlesticks'})[c] || c}.png" alt="" loading="lazy" title="${esc(c)}">` : '';
+  const sbChamp = c => c ? `<img src="https://ddragon.leagueoflegends.com/cdn/${sbDDV}/img/champion/${encodeURIComponent(({FiddleSticks:'Fiddlesticks'})[c] || c)}.png" alt="" loading="lazy" title="${esc(c)}">` : '';
   const sbKda = p => `${p.k ?? '–'}/${p.d ?? '–'}/${p.a ?? '–'}`;
   const sbProf = p => p.slug ? `<a href="https://aurea.gg/profile/${encodeURIComponent(p.slug)}" target="_blank" rel="noopener" style="color:inherit">${esc(p.name)}</a>` : esc(p.name);
   async function loadSoloboom(){

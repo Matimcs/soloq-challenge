@@ -210,7 +210,7 @@
 <div class="cover" id="cover" style="display:none"></div>
 
 <script src="sfx.js?v=20261127"></script>
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
   const $ = id => document.getElementById(id);
   const esc = s => (s == null ? '' : String(s)).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -225,8 +225,8 @@
   const saveFavs = () => { try { localStorage.setItem('sqc_dr_favs', JSON.stringify([...S.favs])); } catch (e) {} };
   const now = () => Date.now() + S.off;
   const cid = c => ({ FiddleSticks:'Fiddlesticks' })[c] || c;
-  const icon = c => `https://ddragon.leagueoflegends.com/cdn/${S.ver}/img/champion/${cid(c)}.png`;
-  const splash = c => `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${cid(c)}_0.jpg`;
+  const icon = c => `https://ddragon.leagueoflegends.com/cdn/${S.ver}/img/champion/${encodeURIComponent(cid(c))}.png`;
+  const splash = c => `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${encodeURIComponent(cid(c))}_0.jpg`;
   const cname = id => { const c = (S.champs || []).find(x => x.id === id); return c ? c.name : String(id || '').replace(/([a-z])([A-Z])/g, '$1 $2'); };
   const emb = t => { t = String(t || 'UNRANKED').toLowerCase(); return `overlay/assets/ranks/Season_2023_-_${t[0].toUpperCase() + t.slice(1)}.webp`; };
   const rankTxt = r => `${TIER[r.tier] || r.tier}${r.div ? ' ' + r.div : ''} · ${r.lp} PL`;

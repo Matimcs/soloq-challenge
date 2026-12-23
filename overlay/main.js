@@ -7,7 +7,7 @@
    Cada una se mueve y se activa/desactiva por separado.
    Se muestra en partidas de SoloQ (queue 420) y en Practice Tool.
    ============================================================ */
-const { app, BrowserWindow, screen, ipcMain, globalShortcut, Tray, Menu, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, globalShortcut, Tray, Menu, nativeImage, shell, safeStorage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -125,6 +125,15 @@ async function loadDDragon(){
 
 // ---- Ventanas ----
 let win, shellWin, bigWin, bsWin, msgWin, audioWin, updWin;
+// Las ventanas no tienen acceso al sistema: solo hablan con el programa por los canales de preload.js.
+const WEB_PREFS = { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' };
+// Ninguna ventana puede navegar a otra página ni abrir otras, y no se concede ningún permiso (cámara, micrófono, etc.).
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('will-navigate', e => e.preventDefault());
+  wc.on('will-frame-navigate', e => e.preventDefault());
+  wc.on('will-attach-webview', e => e.preventDefault());
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
 function baseWin(w, h, x, y, show = true, focusable = false, opaque = false){
   // opaque=true: ventana NO transparente (fondo sólido). El panel (que embebe la web en un
   // iframe) debe ser opaco: en Windows, una ventana transparente renderiza en NEGRO el
@@ -132,7 +141,7 @@ function baseWin(w, h, x, y, show = true, focusable = false, opaque = false){
   return new BrowserWindow({ width: w, height: h, x, y, show,
     frame: false, transparent: !opaque, backgroundColor: opaque ? '#0b0b0b' : undefined,
     resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable, hasShadow: false,
-    webPreferences: { nodeIntegration: true, contextIsolation: false } });
+    webPreferences: WEB_PREFS });
 }
 function defaults(){ const wa = screen.getPrimaryDisplay().workArea; const M = 16;
   return { wa, M, smallX: wa.x + wa.width - 340 - M, smallY: wa.y + M, shellX: wa.x + wa.width - 278 - M, shellY: wa.y + M + 150 }; }
@@ -275,7 +284,7 @@ function ensureAudio(){
   return lazyWin('audio', () => {
   // Ventana OCULTA que solo reproduce audio (voz adjunta a Blue Shells) — sin UI.
   audioWin = new BrowserWindow({ show:false, width:200, height:120, frame:false, skipTaskbar:true, focusable:false,
-    webPreferences:{ nodeIntegration:true, contextIsolation:false } });
+    webPreferences: WEB_PREFS });
   audioWin.loadFile(path.join(__dirname, 'audio.html'));
   return audioWin; }, () => { audioWin = null; });
 }
@@ -391,7 +400,7 @@ ipcMain.handle('reset-defaults', () => {
   Object.assign(settings, DEFAULT_SETTINGS);
   resetLayout();
   applyOpacity(); applyAlwaysOnTop(); applyAutoLaunch(); applyLock(); applyVis();
-  return settings;
+  return true;
 });
 // Redimensionar la tarjeta/popup por su grip: ajusta el zoom del contenido (la altura se
 // re-mide sola por el ResizeObserver de cada overlay). Se persiste por ventana.
@@ -591,7 +600,11 @@ function applyAutoLaunch(){
     app.setLoginItemSettings(opts);
   } catch (e) { dlog('autoLaunch: ' + e.message); }
 }
-ipcMain.on('setting', (_e, { key, value }) => {
+// Solo las opciones del panel, y con el tipo correcto.
+const UI_SETTINGS = { smallVisible: 'boolean', shellVisible: 'boolean', autoLaunch: 'boolean', alwaysOnTop: 'boolean', locked: 'boolean', opacity: 'number', volume: 'number', voiceVolume: 'number' };
+ipcMain.on('setting', (_e, { key, value } = {}) => {
+  if (!Object.prototype.hasOwnProperty.call(UI_SETTINGS, key) || typeof value !== UI_SETTINGS[key]) return;
+  if (typeof value === 'number') value = Math.max(key === 'opacity' ? 0.3 : 0, Math.min(1, value || 0));
   settings[key] = value; saveSettings();
   if (key === 'opacity') applyOpacity();
   else if (key === 'locked') applyLock();
@@ -608,7 +621,7 @@ ipcMain.on('reset-pos', () => {
   if (bigWin && !bigWin.isDestroyed()){ const BW=1200, BH=780; bigWin.setPosition(Math.round(d.wa.x + (d.wa.width - BW) / 2), Math.round(d.wa.y + (d.wa.height - BH) / 2)); }
   saveSettings(); applyVis();
 });
-ipcMain.handle('get-settings', () => settings);
+ipcMain.handle('get-settings', () => Object.fromEntries(Object.keys(UI_SETTINGS).map(k => [k, settings[k]])));
 ipcMain.handle('get-version', () => { try { return app.getVersion(); } catch { return '?'; } });
 // Ranking para el panel (Alt+X): el mismo players.json que usa la web, ya ordenado. me = tu cuenta (se resalta).
 ipcMain.handle('get-ranking', async () => { await refreshRoster();
@@ -622,6 +635,54 @@ ipcMain.on('check-updates', () => checkUpdates(true));   // botón "Buscar actua
 ipcMain.on('close-all', () => hideAll());   // botón ✕ del panel: solo OCULTA (sigue en la bandeja)
 ipcMain.on('quit-app', () => { try { app.quit(); } catch {} });   // botón "Salir del overlay": cierra la app del todo
 
+// ---- Identificación del overlay ----
+// Se vincula una vez con la cuenta de la web: el panel muestra un código, el jugador lo confirma en /vincular con su sesión
+// y el servidor entrega un token propio de este computador. Se guarda cifrado con la cuenta de Windows (safeStorage).
+let ovToken = null, linkNick = null, linkPending = null, linkError = null, needLink = false;
+function loadToken(){
+  try { if (settings.ovt && safeStorage.isEncryptionAvailable()) ovToken = safeStorage.decryptString(Buffer.from(settings.ovt, 'base64')); } catch (e) { dlog('token: ' + e.message); }
+  linkNick = ovToken ? settings.ovtNick || null : null;
+}
+function saveToken(t, nick){
+  ovToken = t || null; linkNick = t ? nick || null : null;
+  if (t && safeStorage.isEncryptionAvailable()) settings.ovt = safeStorage.encryptString(t).toString('base64'); else delete settings.ovt;
+  if (linkNick) settings.ovtNick = linkNick; else delete settings.ovtNick;
+  saveSettings();
+}
+// fetch al servidor con la identificación de este overlay (solo a la web del challenge)
+function api(p, opts = {}){
+  return fetch(BACKEND + p, { ...opts, headers: { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(ovToken ? { 'X-Overlay-Token': ovToken } : {}) } });
+}
+const linkState = () => ({ linked: !!ovToken, nickname: linkNick, code: linkPending ? linkPending.code : null, error: linkError, needLink });
+const paintLink = () => { if (bigWin && !bigWin.isDestroyed()) bigWin.webContents.send('link', linkState()); };
+function setNeedLink(v){ if (needLink !== v){ needLink = v; if (v) dlog('el servidor pide vincular este overlay'); paintLink(); } }
+async function linkCheck(){   // ¿el token sigue vigente? (se invalida al cambiar la contraseña o desvincular desde la web)
+  if (!ovToken) return;
+  try { const r = await api('/api/overlay/link/status'); if (!r.ok) return; const j = await r.json();
+    if (j.linked === false){ dlog('overlay desvinculado desde la web'); saveToken(null); } else if (j.nickname && j.nickname !== linkNick) saveToken(ovToken, j.nickname);
+    paintLink(); } catch {}
+}
+async function linkStart(){
+  linkError = null;
+  if (linkPending) return openLink(linkPending.code);
+  try {
+    const r = await api('/api/overlay/link/start', { method: 'POST', body: JSON.stringify({ riotid: myRidForShells || '' }) });
+    const j = await r.json(); if (!r.ok || !/^[A-Z0-9]{8}$/.test(j.code || '')) throw new Error(j.error || 'No se pudo generar el código');
+    const me = linkPending = { code: j.code, secret: j.secret, at: Date.now() }; paintLink(); openLink(j.code);
+    while (linkPending === me && Date.now() - me.at < 600000){
+      await sleep(3000);
+      let p, s; try { p = await api('/api/overlay/link/poll', { method: 'POST', body: JSON.stringify({ code: me.code, secret: me.secret }) }); s = await p.json(); } catch { continue; }
+      if (p.status === 404) break;
+      if (p.ok && s.status === 'ok' && s.token){ linkPending = null; saveToken(s.token, s.nickname); needLink = false; dlog('overlay vinculado a ' + s.nickname); paintLink(); return; }
+    }
+    if (linkPending === me){ linkPending = null; linkError = 'El código venció. Genera otro.'; paintLink(); }
+  } catch (e) { linkPending = null; linkError = String(e.message || 'Sin conexión').slice(0, 90); paintLink(); }
+}
+function openLink(code){ shell.openExternal(`${BACKEND}/vincular?code=${code}`).catch(() => {}); }
+ipcMain.handle('link-status', () => linkState());
+ipcMain.on('link-start', () => linkStart());
+ipcMain.on('link-remove', async () => { try { await api('/api/overlay/link/remove', { method: 'POST', body: '{}' }); } catch {} saveToken(null); paintLink(); });
+
 // Reporta a la nube el rango del jugador (sacado del cliente vía LCU, GRATIS) y si está en
 // partida, para que el runner NO gaste llamadas a la Riot API por este jugador. Máx. 1/min.
 let lastReportAt = 0;
@@ -629,7 +690,7 @@ let soloGame = null;   // SoloQ en curso { id, rid } (para avisar cuando termina
 async function notifyGameEnd(g){
   if (!g || !g.rid) return;
   try {
-    const r = await fetch(`${BACKEND}/api/overlay/game-ended`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const r = await api('/api/overlay/game-ended', { method: 'POST',
       body: JSON.stringify({ riotid: g.rid, gameId: g.id, queueId: 420, secret: CONFIG.reportSecret || undefined }) });
     dlog(`fin de SoloQ ${g.id} avisado → HTTP ${r.status}`);
   } catch (e) { dlog('notifyGameEnd: ' + (e && e.message)); }
@@ -649,10 +710,11 @@ async function reportToBackend(riotid, solo, inGame){
               leaguePoints: solo.leaguePoints || 0, wins: solo.wins, losses: solo.losses, hotStreak: !!solo.isHotStreak };
   }
   try {
-    await fetch(`${BACKEND}/api/overlay/report`, {
-      method:'POST', headers:{ 'Content-Type':'application/json' },
+    const r = await api('/api/overlay/report', {
+      method:'POST',
       body: JSON.stringify({ riotid, entry, inGame: !!inGame, secret: CONFIG.reportSecret || undefined }),
     });
+    const j = r.ok ? null : await r.json().catch(() => null); if (r.ok || (j && j.needLink)) setNeedLink(!r.ok);
   } catch (e) { dlog('report error: ' + (e && e.message)); }
 }
 
@@ -689,7 +751,7 @@ async function reportCustomResult(creds, gameId, myRid){
   const game = hist ? gameFromHistory(hist) : eog ? gameFromEog(eog) : null;
   if (!game){ dlog(`personalizada ${gameId}: no se pudo leer el resultado`); return; }
   try {
-    const r = await fetch(`${BACKEND}/api/overlay/ranked-result`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const r = await api('/api/overlay/ranked-result', { method: 'POST',
       body: JSON.stringify({ riotid: myRid, secret: CONFIG.reportSecret || undefined, game }) });
     dlog(`personalizada ${gameId}: enviada (${game.src}) → HTTP ${r.status} ${(await r.text()).slice(0, 160)}`);
   } catch (e) { dlog('ranked-result error: ' + (e && e.message)); }
@@ -699,7 +761,7 @@ async function reportCustomResult(creds, gameId, myRid){
 let realPos = null, realPosAt = 0;
 async function refreshStanding(rid){
   if (!rid || Date.now() - realPosAt < 60000) return; realPosAt = Date.now();
-  try { const r = await fetch(`${BACKEND}/api/overlay/standing?riotid=${encodeURIComponent(rid)}`); if (r.ok){ const j = await r.json(); realPos = { rid, pos: j.pos, target: j.target || null, me: j.me || null }; } } catch {}
+  try { const r = await api(`/api/overlay/standing?riotid=${encodeURIComponent(rid)}`); if (r.ok){ const j = await r.json(); realPos = { rid, pos: j.pos, target: j.target || null, me: j.me || null }; } } catch {}
 }
 
 // ---- Historial privado del equipo: cuando un capitán cataloga una personalizada, el servidor la pide y el overlay de
@@ -725,7 +787,7 @@ async function catchUpCustoms(){
     const games = ((r && r.games && r.games.games) || []).filter(g => g.gameType === 'CUSTOM_GAME' && Date.now() - (g.gameCreation || 0) < 7 * 864e5 && (g.gameDuration || 0) >= 180 && !reportedGames.has(String(g.gameId)));
     for (const g0 of games){
       const h = await lcu(creds, `/lol-match-history/v1/games/${g0.gameId}`); if (!h || h.error || !Array.isArray(h.participants)) continue;
-      const res = await fetch(`${BACKEND}/api/overlay/ranked-result`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const res = await api('/api/overlay/ranked-result', { method: 'POST',
         body: JSON.stringify({ riotid: rid, secret: CONFIG.reportSecret || undefined, game: gameFromHistory(h) }) });
       dlog(`puesta al día: personalizada ${g0.gameId} → HTTP ${res.status}`);
       if (res.ok){ reportedGames.add(String(g0.gameId)); settings.reportedGames = [...reportedGames].slice(-60); saveSettings(); }
@@ -735,14 +797,14 @@ async function catchUpCustoms(){
 async function pollTeamRequests(){
   const rid = myRidForShells; if (!rid) return;
   try {
-    const r = await fetch(`${BACKEND}/api/overlay/team-requests?riotid=${encodeURIComponent(rid)}`); if (!r.ok) return;
+    const r = await api(`/api/overlay/team-requests?riotid=${encodeURIComponent(rid)}`); if (!r.ok) return;
     const ids = (await r.json()).filter(id => !sentTeamGames.has(String(id))); if (!ids.length) return;
     const creds = getCreds(); if (!creds) return;
     for (const id of ids){
       const game = await lcu(creds, `/lol-match-history/v1/games/${id}`);
       if (!game || game.error || !Array.isArray(game.participants)) { dlog(`equipo: partida ${id} no está en el historial de este cliente`); continue; }
       const tl = await lcu(creds, `/lol-match-history/v1/game-timelines/${id}`);
-      const res = await fetch(`${BACKEND}/api/overlay/team-game`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      const res = await api('/api/overlay/team-game', { method: 'POST',
         body: JSON.stringify({ riotid: rid, gameId: id, game, timeline: tl && !tl.error ? compactTimeline(tl) : null }) });
       dlog(`equipo: partida ${id} subida → HTTP ${res.status}`);
       if (res.ok) sentTeamGames.add(String(id));
@@ -887,7 +949,7 @@ async function showBlueShellEvent(s){
   // "Campeón aleatorio" -> icono del campeón. "Clase de campeón aleatoria" -> etiqueta en español (sin icono).
   const isChamp = s.castigo === 'Campeón aleatorio';
   const champ = extraLabel(s.castigo, s.extra);
-  const champIcon = (isChamp && s.extra && DD) ? `https://ddragon.leagueoflegends.com/cdn/${DD.ver}/img/champion/${s.extra}.png` : null;
+  const champIcon = (isChamp && s.extra && DD) ? `https://ddragon.leagueoflegends.com/cdn/${DD.ver}/img/champion/${encodeURIComponent(s.extra)}.png` : null;
   bsWin.webContents.send('bs-event', { mode, castigo: s.castigo, from: s.from || 'Alguien', champ, champIcon, volume: settings.volume != null ? settings.volume : 0.8 });
   // Voz opcional adjunta a la shell: solo suena (sin UI), tras el reveal de la ruleta.
   if (s.audio) setTimeout(() => playVoice(s.audio), mode === 'roulette' ? 4300 : 500);
@@ -895,7 +957,7 @@ async function showBlueShellEvent(s){
 async function pollShells(){
   if (!myRidForShells){ dlog('pollShells: sin myRid (¿LoL abierto en tu cuenta registrada?)'); return; }
   try {
-    const r = await fetch(`${BACKEND}/api/overlay/shells?riotid=${encodeURIComponent(myRidForShells)}`);
+    const r = await api(`/api/overlay/shells?riotid=${encodeURIComponent(myRidForShells)}`);
     if (!r.ok){ dlog(`pollShells: HTTP ${r.status} rid=${myRidForShells}`); return; }
     const shells = await r.json();
     if (!Array.isArray(shells)) return;
@@ -927,7 +989,7 @@ async function showAdminMessage(m){
 async function pollMessages(){
   if (!myRidForShells) return;
   try {
-    const r = await fetch(`${BACKEND}/api/overlay/messages?riotid=${encodeURIComponent(myRidForShells)}`);
+    const r = await api(`/api/overlay/messages?riotid=${encodeURIComponent(myRidForShells)}`);
     if (!r.ok) return;
     const msgs = await r.json();
     if (!Array.isArray(msgs)) return;
@@ -942,6 +1004,9 @@ async function pollMessages(){
 }
 
 if (hasLock) app.whenReady().then(async () => {
+  session.defaultSession.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  loadToken();
   createWindows();
   createTray();
   applyOpacity(); applyAlwaysOnTop(); applyAutoLaunch(); applyLock();
@@ -1020,6 +1085,7 @@ if (hasLock) app.whenReady().then(async () => {
   setInterval(refreshRoster, 30000);
   pollShells();
   setInterval(pollShells, 12000);   // revisa Blue Shells recibidas cada 12s
+  linkCheck(); setInterval(linkCheck, 30 * 60000);
   pollMessages();
   setInterval(pollMessages, 8000);  // revisa mensajes del admin cada 8s
   setInterval(pollTeamRequests, 60000);   // partidas que un capitán pidió para el historial del equipo

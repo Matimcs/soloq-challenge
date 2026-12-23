@@ -106,6 +106,8 @@ window.SQCRoulette = (function(){
   function show(opts){
     opts = opts || {};
     injectCss();
+    // title puede traer HTML (quien llama ya escapó los nombres); todo lo demás es texto plano y se escapa aquí.
+    const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
     const castigo  = opts.castigo || 'Reverse';
     const imgBase  = opts.imgBase  || 'overlay/assets/shells/';
     const audioUrl = opts.audioUrl || 'overlay/assets/Roulette Sound.mp3';
@@ -125,12 +127,12 @@ window.SQCRoulette = (function(){
     overlay.innerHTML = `
       <div class="sqcr-box">
         <div class="sqcr-title">${opts.title || '🛡 Blue Shell'}</div>
-        ${opts.subtitle ? `<div class="sqcr-sub">${opts.subtitle}</div>` : ''}
+        ${opts.subtitle ? `<div class="sqcr-sub">${esc(opts.subtitle)}</div>` : ''}
         <div class="sqcr-track"><div class="sqcr-pointer"></div><div class="sqcr-flash"></div><div class="sqcr-strip">${cardsHtml}</div></div>
         <div class="sqcr-legend">${Object.values(RAR).map(x => `<span><i style="background:${x.c}"></i>${x.n}</span>`).join('')}</div>
-        <div class="sqcr-result" style="--rc:${r.c}"><span class="sqcr-rar">${r.n}</span><div class="sqcr-name">${castigo}</div><div class="sqcr-pct">${pct}% de probabilidad${castigo === 'Reverse' ? ' · ¡rebota!' : ''}</div></div>
+        <div class="sqcr-result" style="--rc:${r.c}"><span class="sqcr-rar">${r.n}</span><div class="sqcr-name">${esc(castigo)}</div><div class="sqcr-pct">${pct}% de probabilidad${castigo === 'Reverse' ? ' · ¡rebota!' : ''}</div></div>
         <div class="sqcr-hint">Click para cerrar</div>
-        ${(opts.champIcon || opts.champName) ? `<div class="sqcr-champ-badge">${opts.champIcon ? `<img src="${opts.champIcon}" alt="" onerror="this.style.display='none'">` : ''}<span>${opts.champName || ''}</span></div>` : ''}
+        ${(opts.champIcon || opts.champName) ? `<div class="sqcr-champ-badge">${opts.champIcon ? `<img src="${esc(opts.champIcon)}" alt="" onerror="this.style.display='none'">` : ''}<span>${esc(opts.champName)}</span></div>` : ''}
       </div>`;
     (opts.mount || document.body).appendChild(overlay);
 

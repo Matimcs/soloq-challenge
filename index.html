@@ -931,21 +931,23 @@ function peakRank(p){ const abs = p._pk;
   const T = ['IRON','BRONZE','SILVER','GOLD','PLATINUM','EMERALD','DIAMOND'], D = ['IV','III','II','I'], t = Math.floor(abs / 400), r = abs - t * 400, d = Math.floor(r / 100);
   return { tier: T[t] || 'IRON', div: D[d] || 'IV', lp: r - d * 100 }; }
 function peakEl(p){
-  const now = p.tier && p.tier !== 'UNRANKED' ? `${niceTier(p.tier)}${p.div ? ' ' + p.div : ''} · ${p.lp} LP` : 'Sin rango';
+  const now = p.tier && p.tier !== 'UNRANKED' ? `${esc(niceTier(p.tier))}${p.div ? ' ' + esc(p.div) : ''} · ${esc(p.lp)} LP` : 'Sin rango';
   return `<div class="elo"><span><span class="lp" style="font-size:14px">${peakTxt(p._pk)}</span><small style="display:block;color:var(--muted);font-size:11px;font-weight:600">Ahora: ${now}</small></span></div>`;
 }
 function eloEl(p){
   const crest = (p.tier && p.tier!=='UNRANKED')
-    ? `<img class="elo-crest" src="${CREST(p.tier)}" alt="${p.tier}" onerror="this.style.display='none'">` : '';
+    ? `<img class="elo-crest" src="${esc(CREST(p.tier))}" alt="${esc(p.tier)}" onerror="this.style.display='none'">` : '';
   const c = TIER_COLOR[p.tier] || 'var(--muted)';
-  const div = p.div ? `<span class="div" style="color:${c}">${p.div}</span>` : '';
-  return `<div class="elo">${crest}<span>${div}<span class="lp">${p.lp}<small>LP</small></span></span></div>`;
+  const div = p.div ? `<span class="div" style="color:${c}">${esc(p.div)}</span>` : '';
+  return `<div class="elo">${crest}<span>${div}<span class="lp">${esc(p.lp)}<small>LP</small></span></span></div>`;
 }
 function opggUrl(rid){
   const [name,tag] = rid.split('#');
   return `https://op.gg/summoners/las/${encodeURIComponent(name)}-${encodeURIComponent(tag||'')}`;
 }
 function initials(nm){ return (nm||'?').slice(0,2).toUpperCase(); }
+// esc: todo texto que venga de la base o de la API pasa por aquí antes de ir a innerHTML.
+function esc(s){ return s == null ? '' : escAttr(s); }
 function escAttr(s){ return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/'/g,'&#39;'); }
 
 /* Avatares registrados (perfil del usuario). Se cargan de /api/avatars y se
@@ -958,7 +960,7 @@ const TEAM_ABBR = { 'Hundred Blossom':'HB' };   // nombre → etiqueta corta
 function teamSlug(t){ return (t||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); }
 function teamLabel(t){ return TEAM_ABBR[t] || t; }
 function teamsOf(rid){ return TEAMS_BY_RID[nrid(rid)] || []; }   // un jugador puede tener varios
-function teamTag(rid){ return teamsOf(rid).map(t => `<span class="team-tag ${teamSlug(t)}" title="${t}">${teamLabel(t)}</span>`).join(''); }
+function teamTag(rid){ return teamsOf(rid).map(t => `<span class="team-tag ${teamSlug(t)}" title="${esc(t)}">${esc(teamLabel(t))}</span>`).join(''); }
 async function loadTeams(fresh){
   if (!location.protocol.startsWith('http')) return;
   try {
@@ -1020,7 +1022,7 @@ function ptagHtml(rid, cls){
   const label = PTAG_LABEL[pg] || pg, links = [].concat(PLINKS[(rid||'').toLowerCase()] || PLINKS[nrid(rid)] || []);
   // logo de cada canal (hasta 2): gris offline, a color si ese canal está en vivo
   const plats = links.map(u => { const p = /kick\.com/i.test(u) ? 'kick' : /twitch\.tv/i.test(u) ? 'twitch' : null; return p ? platHtml(p, u, STREAM_LIVE_URLS.has(u.toLowerCase())) : ''; }).join('');
-  return `<span class="${cls} ${pg.toLowerCase()}">${label}</span>` + plats;
+  return `<span class="${cls} ${esc(pg.toLowerCase())}">${esc(label)}</span>` + plats;
 }
 // Tag del equipo de torneo para equipos de la universidad ajenos a la org (ej. "420" de Los 420).
 function uniTag(rid){ const t = tourneyOf(rid); if (!t) return '';
@@ -1064,12 +1066,12 @@ function roleCell(p){
   if (!r) return '<span class="role-none">–</span>';
   const slug = ROLE_ICON[r];
   return slug
-    ? `<img class="role-ico" src="overlay/assets/roles/${slug}.webp" alt="${r}" title="${r}">`
-    : `<span class="role-lbl">${r}</span>`;
+    ? `<img class="role-ico" src="overlay/assets/roles/${slug}.webp" alt="${esc(r)}" title="${esc(r)}">`
+    : `<span class="role-lbl">${esc(r)}</span>`;
 }
 function avaHtml(rid, nm, cls){
   cls = cls || 'ava'; const src = avaSrc(rid, nm);
-  return src ? `<img class="${cls}" src="${src}" alt="">` : `<div class="${cls}">${initials(nm)}</div>`;
+  return src ? `<img class="${cls}" src="${esc(src)}" alt="">` : `<div class="${cls}">${esc(initials(nm))}</div>`;
 }
 async function loadAvatars(){
   if (!location.protocol.startsWith('http')) return;
@@ -1192,15 +1194,15 @@ function rowHTML(p, extraCls='', extraAttr=''){
       <td><div class="player">
         <button class="fav" onclick="event.stopPropagation(); this.classList.toggle('on')" title="Marcar como favorito" aria-label="Marcar como favorito">${STAR}</button>
         ${avaHtml(p.rid, p.nm)}
-        <div><div class="nm">${NICK_BY_RID[rl] || p.nm}${fireEl(p.streak)}</div><div class="rid">${p.rid}</div></div>
-        <span class="tag-stack">${LABEL_BY_RID[rl] ? `<span class="acc-tag ${LABEL_BY_RID[rl].startsWith('Smurf')?'smurf':'main'}">${LABEL_BY_RID[rl]}</span>` : ''}${teamTag(p.rid)}${uniTag(p.rid)}${ptagHtml(p.rid, 'acc-tag ptag')}</span>${afkBadge(p)}
+        <div><div class="nm">${esc(NICK_BY_RID[rl] || p.nm)}${fireEl(p.streak)}</div><div class="rid">${esc(p.rid)}</div></div>
+        <span class="tag-stack">${LABEL_BY_RID[rl] ? `<span class="acc-tag ${LABEL_BY_RID[rl].startsWith('Smurf')?'smurf':'main'}">${esc(LABEL_BY_RID[rl])}</span>` : ''}${teamTag(p.rid)}${uniTag(p.rid)}${ptagHtml(p.rid, 'acc-tag ptag')}</span>${afkBadge(p)}
         ${badges}
       </div></td>
       <td>${roleCell(p)}</td>
       <td>${p._peakView ? peakEl(p) : eloEl(p)}</td>
-      <td><div class="vd"><div class="wr ${wrClass(wr)}">${wr}%</div><div class="rec">${p.w}V · ${p.l}D</div></div></td>
+      <td><div class="vd"><div class="wr ${wrClass(wr)}">${wr}%</div><div class="rec">${esc(p.w)}V · ${esc(p.l)}D</div></div></td>
       <td>${sparkline(p.form, p.formLp)}</td>
-      <td>${p.up==null ? '<span class="streak n">–</span>' : `<div class="dlp ${(p.up===p.down && p.up>0)?'even':''}"><span class="u">▲${p.up}</span><span class="d">▼${p.down}</span></div>`}</td>
+      <td>${p.up==null ? '<span class="streak n">–</span>' : `<div class="dlp ${(p.up===p.down && p.up>0)?'even':''}"><span class="u">▲${esc(p.up)}</span><span class="d">▼${esc(p.down)}</span></div>`}</td>
       <td>${aegisEl(p.aegis)}</td>
       <td><a class="opgg" href="${opggUrl(p.rid)}" target="_blank" rel="noopener">OP.GG</a></td>
     </tr>`;
@@ -1241,10 +1243,10 @@ function renderTeamRank(){
       .sort((a,b) => (a.t||0) - (b.t||0)).slice(-30).map(g => g.w);
     const rids = r.top5.map(p => p.rid);
     const multi = 'https://op.gg/lol/multisearch/las?summoners=' + encodeURIComponent(rids.join(','));
-    const avatars = r.top5.map(p=>`<span class="tr-acc" title="${(NICK_BY_RID[nrid(p.rid)]||p.nm)} · ${p.tier} ${p.lp} LP">${avaHtml(p.rid,p.nm)}</span>`).join('');
+    const avatars = r.top5.map(p=>`<span class="tr-acc" title="${esc(NICK_BY_RID[nrid(p.rid)]||p.nm)} · ${esc(p.tier)} ${esc(p.lp)} LP">${avaHtml(p.rid,p.nm)}</span>`).join('');
     const summary = `<tr class="team-row ${i===0?'top1':i===1?'top2':i===2?'top3':''}" data-team="${slug}">
       <td class="pos-cell high"><div class="pos"><span class="rk">${i+1}</span></div></td>
-      <td><div class="tr-head"><button class="tr-arrow" aria-label="Desplegar">▸</button><span class="team-tag ${slug}" style="font-size:11px;padding:3px 9px">${teamLabel(team)}</span><span class="tr-name">${team}</span><span class="tr-accs">${avatars}</span></div></td>
+      <td><div class="tr-head"><button class="tr-arrow" aria-label="Desplegar">▸</button><span class="team-tag ${slug}" style="font-size:11px;padding:3px 9px">${esc(teamLabel(team))}</span><span class="tr-name">${esc(team)}</span><span class="tr-accs">${avatars}</span></div></td>
       <td></td>
       <td>${eloEl({ tier:eloD.tier, div:eloD.div, lp:eloD.lp })}</td>
       <td><div class="vd"><div class="wr ${wrClass(wr)}">${wr}%</div><div class="rec">${w}V · ${l}D</div></div></td>
@@ -1270,8 +1272,8 @@ function renderByTeams(){
   for (const t of groups){
     const members = bestPerOwner(t==='Sin equipo' ? PLAYERS.filter(p => !teamsOf(p.rid).length) : PLAYERS.filter(p => teamsOf(p.rid).includes(t)));
     if (!members.length) continue;
-    const tagHtml = t==='Sin equipo' ? '' : `<span class="team-tag ${teamSlug(t)}">${teamLabel(t)}</span> `;
-    html += `<tr class="grp-hdr"><td colspan="9">${tagHtml}${t} <span class="grp-n">${members.length}</span></td></tr>` + members.map(rowHTML).join('');
+    const tagHtml = t==='Sin equipo' ? '' : `<span class="team-tag ${teamSlug(t)}">${esc(teamLabel(t))}</span> `;
+    html += `<tr class="grp-hdr"><td colspan="9">${tagHtml}${esc(t)} <span class="grp-n">${members.length}</span></td></tr>` + members.map(rowHTML).join('');
   }
   return html || `<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:30px">Sin datos.</td></tr>`;
 }
@@ -1364,9 +1366,9 @@ if (DATA && DATA.updatedAt) {
 let DDV = (DATA && DATA.ddragonVersion) || '16.15.1';
 let updatedAtMs = (DATA && DATA.updatedAt) ? new Date(DATA.updatedAt).getTime() : Date.now();
 let LIVE_GAMES = (DATA && Array.isArray(DATA.liveGames)) ? DATA.liveGames : [];
-const champUrl = img => `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/champion/${img}.png`;
-const spellUrl = id  => `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/spell/${id}.png`;
-const runeUrl  = ic  => `https://ddragon.leagueoflegends.com/cdn/img/${ic}`;
+const champUrl = img => `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/champion/${encodeURIComponent(img)}.png`;
+const spellUrl = id  => `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/spell/${encodeURIComponent(id)}.png`;
+const runeUrl  = ic  => `https://ddragon.leagueoflegends.com/cdn/img/${esc(ic)}`;
 let liveFilter = 'all';
 
 function fmtTimer(s){
@@ -1380,24 +1382,24 @@ function elapsedOf(start,len){
 
 function playerRow(p){
   const champ = p.championImg
-    ? `<img class="lg-champ-img" src="${champUrl(p.championImg)}" alt="${p.champion}" onerror="this.style.visibility='hidden'">`
+    ? `<img class="lg-champ-img" src="${esc(champUrl(p.championImg))}" alt="${esc(p.champion)}" onerror="this.style.visibility='hidden'">`
     : `<div class="lg-champ-img"></div>`;
   const spells = `<div class="lg-spells">${p.spell1?`<img src="${spellUrl(p.spell1)}" alt="">`:''}${p.spell2?`<img src="${spellUrl(p.spell2)}" alt="">`:''}</div>`;
   const rune = p.runeIcon ? `<img class="lg-rune" src="${runeUrl(p.runeIcon)}" alt="">` : '';
   const color = TIER_COLOR[p.tier] || 'var(--muted-2)';
-  const tag = p.tag ? `<span class="lg-tag"> #${p.tag}</span>` : '';
+  const tag = p.tag ? `<span class="lg-tag"> #${esc(p.tag)}</span>` : '';
   const pos = (p.tracked && p.position) ? `<div class="lg-pos">★ #${p.position}</div>` : '';
   const rid = (p.rid || ((p.name||'') + '#' + (p.tag||''))).toLowerCase();
   // Para nuestros 4 equipos UChile el badge muestra el nombre COMPLETO; para el resto, la abreviatura.
   const tt = tourneyOf(rid);
-  const teamBadge = tt ? `<span class="lg-team ${OUR_TEAMS.has((tt.team||'').toLowerCase())?'ours':''}" title="${escAttr(tt.team||'')}">${OUR_TEAMS.has((tt.team||'').toLowerCase()) ? (tt.team||'') : (tt.tag||'')}</span>` : '';
+  const teamBadge = tt ? `<span class="lg-team ${OUR_TEAMS.has((tt.team||'').toLowerCase())?'ours':''}" title="${escAttr(tt.team||'')}">${OUR_TEAMS.has((tt.team||'').toLowerCase()) ? esc(tt.team) : esc(tt.tag)}</span>` : '';
   const ptagBadge = ptagHtml(rid, 'lg-ptag');
   return `
     <div class="lg-row ${p.tracked?'tracked':''}">
       <div class="lg-champ">${champ}${spells}${rune}</div>
       <div class="lg-info">
-        <div class="lg-name">${p.name}${tag}${teamBadge}${ptagBadge}${sbHtml(rid)}</div>
-        <div class="lg-rank"><span class="tdot" style="background:${color}"></span>${p.rankLabel}</div>
+        <div class="lg-name">${esc(p.name)}${tag}${teamBadge}${ptagBadge}${sbHtml(rid)}</div>
+        <div class="lg-rank"><span class="tdot" style="background:${color}"></span>${esc(p.rankLabel)}</div>
       </div>
       ${pos}
     </div>`;
@@ -1426,11 +1428,11 @@ function encDisp(t, tracked){
 function gameCard(g){
   const avatars = g.tracked.map(t => avaHtml(t.rid || null, encDisp(t, g.tracked), 'lg-ava')).join('');   // por cuenta (Riot ID): dos cuentas pueden llamarse igual
   return `
-    <div class="lg-card" data-gid="${g.gameId}">
+    <div class="lg-card" data-gid="${esc(g.gameId)}">
       <div class="lg-head">
         <div class="lg-players">${avatars}</div>
         <div class="lg-center">
-          <span class="lg-elo">${g.elo}</span>
+          <span class="lg-elo">${esc(g.elo)}</span>
           <span class="lg-timer" data-start="${g.gameStartTime}" data-len="${g.gameLength}">${fmtTimer(elapsedOf(g.gameStartTime,g.gameLength))}</span>
         </div>
         <span class="lg-live"><span class="dot"></span>LIVE</span>
@@ -1682,7 +1684,7 @@ function showEncuentro(g){
      <div class="enc-body">
        <div class="enc-avas">${(g.tracked || []).slice(0,3).map(t => avaHtml(t.rid || null, encNick(t), 'enc-ava')).join('')}</div>
        <div class="enc-text">
-         <div class="enc-names">${names.join(', ')}</div>
+         <div class="enc-names">${names.map(esc).join(', ')}</div>
          <div class="enc-sub">juntos en la misma partida</div>
        </div>
        <button class="enc-ver">VER</button>
@@ -1760,7 +1762,7 @@ function loadDDMaps(){
 }
 // URL del campeón normalizando el nombre (championName de match-v5 ≠ id DDragon en algunos).
 const champImg  = name => champUrl((CHAMP_ID && CHAMP_ID[(name||'').toLowerCase()]) || name);
-const itemUrl   = id => `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/item/${id}.png`;
+const itemUrl   = id => `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/item/${encodeURIComponent(id)}.png`;
 const spellUrl2 = k  => (SPELL_BY_KEY && SPELL_BY_KEY[k]) ? `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/spell/${SPELL_BY_KEY[k]}.png` : null;
 const runeUrl2  = id => (RUNE_BY_ID && RUNE_BY_ID[id]) ? `https://ddragon.leagueoflegends.com/cdn/img/${RUNE_BY_ID[id]}` : null;
 function fmtAgo(end){ if (!end) return ''; const s = (Date.now()-end)/1000; if (s<3600) return 'hace '+Math.max(1,Math.floor(s/60))+' min'; if (s<86400) return 'hace '+Math.floor(s/3600)+' h'; return 'hace '+Math.floor(s/86400)+' d'; }
@@ -1791,18 +1793,18 @@ function renderDetail(root, rid, data){
   const prof = data.profile || {}, bs = data.blueshells;
   const isAdmin = localStorage.getItem('sqc_admin') === '1';
   const tot = (prof.w||0)+(prof.l||0), wr = tot ? Math.round(prof.w/tot*100) : 0;
-  const crest = (prof.tier && prof.tier!=='UNRANKED') ? `<img class="pd-crest" src="${CREST(prof.tier)}" onerror="this.style.display='none'">` : '';
+  const crest = (prof.tier && prof.tier!=='UNRANKED') ? `<img class="pd-crest" src="${esc(CREST(prof.tier))}" onerror="this.style.display='none'">` : '';
   const tierTxt = (prof.tier && prof.tier!=='UNRANKED') ? `${prof.tier.charAt(0)+prof.tier.slice(1).toLowerCase()}${prof.div?' '+prof.div:''}` : 'Sin rango';
-  const ava = prof.avatar ? `<img class="pd-ava" src="${prof.avatar}">` : `<div class="pd-ava">${initials(prof.nickname)}</div>`;
+  const ava = prof.avatar ? `<img class="pd-ava" src="${esc(prof.avatar)}">` : `<div class="pd-ava">${esc(initials(prof.nickname))}</div>`;
   root.innerHTML = `
     <div class="pd-head">
       ${ava}
       <div class="pd-idcol">
-        <div class="pd-name">${prof.nickname} ${prof.rankPos?`<span class="pd-rankpill">#${prof.rankPos}</span>`:''}</div>
-        <div class="pd-rid">${rid}${prof.realname?` · ${prof.realname}`:''}</div>
+        <div class="pd-name">${esc(prof.nickname)} ${prof.rankPos?`<span class="pd-rankpill">#${prof.rankPos}</span>`:''}</div>
+        <div class="pd-rid">${esc(rid)}${prof.realname?` · ${esc(prof.realname)}`:''}</div>
       </div>
-      <div class="pd-elo">${crest}<div><div class="pd-lp">${prof.lp!=null?prof.lp+' LP':'—'}</div><div class="pd-tier">${tierTxt}</div></div></div>
-      <div class="pd-wr"><div class="pd-wrbar"><span style="width:${wr}%"></span></div><div class="pd-wrtxt"><b class="${wr>=50?'good':'bad'}">${wr}%</b> ${prof.w||0}V · ${prof.l||0}D</div></div>
+      <div class="pd-elo">${crest}<div><div class="pd-lp">${prof.lp!=null?esc(prof.lp)+' LP':'—'}</div><div class="pd-tier">${esc(tierTxt)}</div></div></div>
+      <div class="pd-wr"><div class="pd-wrbar"><span style="width:${wr}%"></span></div><div class="pd-wrtxt"><b class="${wr>=50?'good':'bad'}">${wr}%</b> ${esc(prof.w||0)}V · ${esc(prof.l||0)}D</div></div>
       <div class="pd-mini">${sparkline(prof.form, prof.formLp)}</div>
       <div class="pd-mini">${prof.up==null?'':`<span class="dlp"><span class="u">▲${prof.up}</span> <span class="d">▼${prof.down}</span></span>`}</div>
       <div class="pd-mini">${prof.aegis?aegisEl(prof.aegis):''}</div>
@@ -1859,7 +1861,7 @@ function renderDetail(root, rid, data){
       const d = await SQC.api('/admin/teams/' + encodeURIComponent(rid));
       const ROLE_OPTS = [['','Rol —'],['TOP','Top'],['JUNGLE','Jungla'],['MID','Mid'],['ADC','ADC'],['SUPPORT','Support']];
       tmPanel.innerHTML =
-        `<div class="pd-teams-t">Equipos de ${prof.nickname} <span class="pd-teams-note">(rol y titular/suplente por equipo · aplica a todas sus cuentas)</span></div>`
+        `<div class="pd-teams-t">Equipos de ${esc(prof.nickname)} <span class="pd-teams-note">(rol y titular/suplente por equipo · aplica a todas sus cuentas)</span></div>`
         + `<div class="pd-teams-list">` + d.teams.map(t => {
             const meta = (d.meta && d.meta[t]) || {};
             const roleSel = `<select class="pd-trole">` + ROLE_OPTS.map(([v,l]) =>
@@ -1892,7 +1894,7 @@ function renderDetail(root, rid, data){
   tabs.hist();
 }
 const POS_ROLE = { TOP:'top', JUNGLE:'jg', MIDDLE:'mid', BOTTOM:'adc', UTILITY:'support' };
-function roleIco(pos){ const s = POS_ROLE[pos]; return s ? `<img class="m-role" src="overlay/assets/roles/${s}.webp" title="${pos}">` : '<span class="m-role"></span>'; }
+function roleIco(pos){ const s = POS_ROLE[pos]; return s ? `<img class="m-role" src="overlay/assets/roles/${s}.webp" title="${esc(pos)}">` : '<span class="m-role"></span>'; }
 function spellStack(spells){ return `<div class="m-sp">${(spells||[]).map(k => spellUrl2(k) ? `<img src="${spellUrl2(k)}">` : '<span class="m-e"></span>').join('')}</div>`; }
 function runeStack(ks, sec){ return `<div class="m-ru">${runeUrl2(ks)?`<img class="pri" src="${runeUrl2(ks)}">`:'<span class="m-e"></span>'}${runeUrl2(sec)?`<img class="sec" src="${runeUrl2(sec)}">`:'<span class="m-e"></span>'}</div>`; }
 function renderHist(c, data){
@@ -1951,7 +1953,7 @@ function mbRow(p, mid, assigned){
   const assignBtn = (mbAdmin && mid) ? `<button class="mb-assign" title="Asignar esta partida a un jugador" data-mid="${escAttr(mid)}" data-rid="${escAttr(rid)}" data-puuid="${escAttr(p.puuid||'')}" data-name="${escAttr(p.name||'')}">✎</button>` : '';
   return `<div class="mb-p ${p.tracked?'trk':''}">
     <img class="mb-champ" src="${champImg(p.champion)}" onerror="this.style.visibility='hidden'">${spellStack(p.spells)}${runeStack(p.keystone,p.secStyle)}
-    <div class="mb-info"><div class="mb-name"><span class="mb-nm">${p.name||''}</span>${teamBadge}${pt}${asgBadge}</div><div class="mb-sub">${p.k}/${p.d}/${p.a} · ${p.cs} CS</div></div>
+    <div class="mb-info"><div class="mb-name"><span class="mb-nm">${esc(p.name)}</span>${teamBadge}${pt}${asgBadge}</div><div class="mb-sub">${p.k}/${p.d}/${p.a} · ${p.cs} CS</div></div>
     <div class="mb-items">${items}</div>${assignBtn}</div>`;
 }
 function renderMatchBoard(md, mid){
@@ -2033,9 +2035,9 @@ function renderBS(c, data){
   const stat = (v,l,cls) => `<div class="bs-stat"><div class="bs-n ${cls||''}">${v}</div><div class="bs-l">${l}</div></div>`;
   const invDots = Array.from({length:bs.max},(_,i)=>`<span class="bs-dot ${i<bs.inventory?'on':''}"></span>`).join('');
   const estadoTag = e => `<span class="bs-tag ${e==='cumplido'?'ok':'pend'}">${e==='cumplido'?'Cumplido':'Pendiente'}</span>`;
-  const conLi = (bs.listConseguidas||[]).map(x=>`<div class="bs-li"><div class="bs-li-t"><span class="up">+1</span> ${x.motivo||'—'}</div><div class="bs-li-d">${fmtAgo(new Date(x.created_at).getTime())}</div></div>`).join('') || '<div class="pd-empty sm">—</div>';
-  const lanLi = (bs.listLanzadas||[]).map(x=>`<div class="bs-li"><div class="bs-li-t">▶ a ${(x.other||'').split('#')[0]} · ${x.castigo}</div><div class="bs-li-r">${estadoTag(x.estado)}</div></div>`).join('') || '<div class="pd-empty sm">—</div>';
-  const recLi = (bs.listRecibidas||[]).map(x=>`<div class="bs-li"><div class="bs-li-t">de ${(x.from||'').split('#')[0]} · ${x.castigo}${x.bounce?' <span class="rev">Reverse</span>':''}</div><div class="bs-li-r">${estadoTag(x.estado)}</div></div>`).join('') || '<div class="pd-empty sm">—</div>';
+  const conLi = (bs.listConseguidas||[]).map(x=>`<div class="bs-li"><div class="bs-li-t"><span class="up">+1</span> ${esc(x.motivo||'—')}</div><div class="bs-li-d">${fmtAgo(new Date(x.created_at).getTime())}</div></div>`).join('') || '<div class="pd-empty sm">—</div>';
+  const lanLi = (bs.listLanzadas||[]).map(x=>`<div class="bs-li"><div class="bs-li-t">▶ a ${esc((x.other||'').split('#')[0])} · ${esc(x.castigo)}</div><div class="bs-li-r">${estadoTag(x.estado)}</div></div>`).join('') || '<div class="pd-empty sm">—</div>';
+  const recLi = (bs.listRecibidas||[]).map(x=>`<div class="bs-li"><div class="bs-li-t">de ${esc((x.from||'').split('#')[0])} · ${esc(x.castigo)}${x.bounce?' <span class="rev">Reverse</span>':''}</div><div class="bs-li-r">${estadoTag(x.estado)}</div></div>`).join('') || '<div class="pd-empty sm">—</div>';
   c.innerHTML = `
     <div class="bs-stats">
       <div class="bs-stat inv"><div class="bs-dots">${invDots}</div><div class="bs-l">${bs.inventory}/${bs.max} en inventario</div></div>
@@ -2102,12 +2104,12 @@ function renderFullFicha(card, data, close){
     const has=a.value!=null;
     const pct=has&&a.leader&&a.leader.value?Math.max(4,Math.min(100,a.value/a.leader.value*100)):0;
     return `<div class="ff-award">
-      <div class="ff-a-top"><span class="ff-a-t">${a.title}${AWARD_HELP[a.key]?`<button type="button" class="ff-help" aria-label="¿Qué es ${a.title}?">?<span class="ff-help-pop">${AWARD_HELP[a.key]}</span></button>`:''}</span></div>
+      <div class="ff-a-top"><span class="ff-a-t">${esc(a.title)}${AWARD_HELP[a.key]?`<button type="button" class="ff-help" aria-label="¿Qué es ${esc(a.title)}?">?<span class="ff-help-pop">${AWARD_HELP[a.key]}</span></button>`:''}</span></div>
       ${has?`<div class="ff-a-v">${a.value}${a.unit||''}</div><div class="ff-a-bar"><span style="width:${pct}%"></span></div>`:`<div class="ff-a-none">Sin registro</div>`}
-      <div class="ff-a-b">${a.rank?`<span class="ff-a-rank">#${a.rank}<small>/${a.total}</small></span>`:'<span></span>'}${a.leader?`<span class="ff-a-lead">Líder: ${a.leader.name} - ${a.leader.value}${a.unit||''}</span>`:''}</div>
+      <div class="ff-a-b">${a.rank?`<span class="ff-a-rank">#${a.rank}<small>/${a.total}</small></span>`:'<span></span>'}${a.leader?`<span class="ff-a-lead">Líder: ${esc(a.leader.name)} - ${esc(a.leader.value)}${a.unit||''}</span>`:''}</div>
     </div>`;
   };
-  const rec=r=>`<div class="ff-rec"><div class="ff-r-t">${r.title}</div><div class="ff-r-row"><span class="ff-r-v">${r.value!=null?r.value:'—'}</span>${r.rank?`<span class="ff-r-rank">#${r.rank}</span>`:''}</div></div>`;
+  const rec=r=>`<div class="ff-rec"><div class="ff-r-t">${esc(r.title)}</div><div class="ff-r-row"><span class="ff-r-v">${r.value!=null?r.value:'—'}</span>${r.rank?`<span class="ff-r-rank">#${r.rank}</span>`:''}</div></div>`;
   // Estadísticas agregadas (desde las partidas guardadas — sin API a Riot).
   const st=data.stats; const f1=v=>(Math.round(v*10)/10).toFixed(1); const f2=v=>(Math.round(v*100)/100).toFixed(2);
   const nfmt=v=>Math.round(v).toLocaleString('es-CL');
@@ -2134,7 +2136,7 @@ function renderFullFicha(card, data, close){
       <div style="display:flex;flex-direction:column">
       ${(st.champions||[]).map(c=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)">
         <img src="${champImg(c.champion)}" onerror="this.style.visibility='hidden'" style="width:30px;height:30px;border-radius:7px;background:#0b0c10">
-        <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">${c.champion}</div><div style="font-size:11px;color:var(--muted)">${c.games} partidas · KDA ${f2(c.kda)}</div></div>
+        <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">${esc(c.champion)}</div><div style="font-size:11px;color:var(--muted)">${c.games} partidas · KDA ${f2(c.kda)}</div></div>
         <div style="font-weight:800;color:${c.winrate>=50?'var(--up)':'var(--down)'}">${c.winrate}%</div></div>`).join('')||'<div style="color:var(--muted);font-size:12px;padding:8px 0">Sin datos</div>'}
       </div>
     </div>
@@ -2149,8 +2151,8 @@ function renderFullFicha(card, data, close){
   card.innerHTML=`
     <button class="ff-x" title="Cerrar">✕</button>
     <div class="ff-head">
-      <div class="ff-title">${p.nickname}</div>
-      <div class="ff-tags">${p.tier?`<span class="ff-tag lime">${tierTxt}</span>`:''}${p.elo?`<span class="ff-tag">${p.elo}</span>`:''}${p.peak!=null?`<span class="ff-tag" title="El LP más alto que registró el ranking para esta cuenta">Peak: ${peakTxt(p.peak)}</span>`:''}${p.role?`<span class="ff-tag">${p.role}</span>`:''}</div>
+      <div class="ff-title">${esc(p.nickname)}</div>
+      <div class="ff-tags">${p.tier?`<span class="ff-tag lime">${esc(tierTxt)}</span>`:''}${p.elo?`<span class="ff-tag">${esc(p.elo)}</span>`:''}${p.peak!=null?`<span class="ff-tag" title="El LP más alto que registró el ranking para esta cuenta">Peak: ${peakTxt(p.peak)}</span>`:''}${p.role?`<span class="ff-tag">${esc(p.role)}</span>`:''}</div>
     </div>
     <div class="ff-stats">
       <div class="ff-s"><div class="v good">${p.winrate}%</div><div class="k">Winrate</div></div>
@@ -2274,7 +2276,7 @@ function simRankTargets(){
 function simLabel(p){ const div = HIGH_ELO.has(p.tier)?'':(p.div?' '+p.div:''); return niceTier(p.tier)+div+(p.lp!=null?' · '+p.lp+' LP':''); }
 function simFill(){
   const opts = (PLAYERS||[]).slice().sort((a,b)=>absLPf(b)-absLPf(a))
-    .map(p=>`<option value="${escAttr(p.rid)}">${p.rid} — ${simLabel(p)}</option>`).join('');
+    .map(p=>`<option value="${escAttr(p.rid)}">${esc(p.rid)} — ${esc(simLabel(p))}</option>`).join('');
   document.getElementById('sim-me').innerHTML = opts;
   document.getElementById('sim-target').innerHTML = opts;
   document.getElementById('sim-rank').innerHTML = simRankTargets().map((r,i)=>`<option value="${i}">${r.label}</option>`).join('');
@@ -2288,12 +2290,12 @@ function simCompute(){
     if(!t){ box.innerHTML=''; return; } targetAbs=absLPf(t); targetLabel=t.rid+' ('+simLabel(t)+')';
   } else { const rt = simRankTargets()[+document.getElementById('sim-rank').value]; targetAbs=rt.abs; targetLabel=rt.label; }
   const gap = targetAbs - absLPf(me);
-  if(gap<=0){ box.innerHTML = `<div class="sim-msg">¡${me.rid} ya está en ${targetLabel} o por encima! 🎉</div>`; return; }
+  if(gap<=0){ box.innerHTML = `<div class="sim-msg">¡${esc(me.rid)} ya está en ${esc(targetLabel)} o por encima! 🎉</div>`; return; }
   const wins = Math.ceil(gap / SIM_LP_PER_WIN);
   const cards = [0.55,0.60,0.65,0.70].map(r=>{ const games=Math.ceil(wins/(2*r-1)), W=Math.round(games*r), L=games-W;
     return `<div class="sim-wr-c"><div class="r">${Math.round(r*100)}% win rate</div><div class="g">${games} games</div><div class="wl">${W}W • ${L}L</div></div>`; }).join('');
   box.innerHTML = `<div class="sim-need"><div class="kick">NECESITAS</div><div class="big">${wins} WINS</div>
-      <div class="path"><b>${me.rid} · ${simLabel(me)}</b> → <b>${targetLabel}</b> · ~${gap} LP</div></div>
+      <div class="path"><b>${esc(me.rid)} · ${esc(simLabel(me))}</b> → <b>${esc(targetLabel)}</b> · ~${gap} LP</div></div>
       <div class="sim-wr">${cards}</div>
       <div class="path" style="text-align:center;margin-top:10px;font-size:11px">Estimado con ~${SIM_LP_PER_WIN} LP por victoria.</div>`;
 }
@@ -2315,7 +2317,7 @@ document.getElementById('sim-modal').addEventListener('click', e=>{ if(e.target.
 ['sim-me','sim-target','sim-rank'].forEach(id=>document.getElementById(id).addEventListener('change', simCompute));
 document.getElementById('sim-mode').addEventListener('change', ()=>{ simSyncMode(); simCompute(); });
 </script>
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
 /* estado de sesión: pinta la navbar (Blue Shells/Tickets/Admin + píldora de usuario) */
 SQC.preNav(); SQC.mountNav();
@@ -2359,7 +2361,7 @@ function initMaio(){
       : d < 0 ? `<b>Maio</b> le saca <b>${-d} LP</b> a SionAntisionista… por ahora 👀`
       : `<b>Empatados</b>: SionAntisionista y Maio, mismos LP 🤝`;
     $m('mai-cmp').innerHTML = [[a, 'SionAntisionista'], [b, 'Maio']].map(([p, who]) =>
-      `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.04)"><span><b>${who}</b> <span style="color:var(--muted)">${escAttr(p.rid)}</span></span><b style="white-space:nowrap">${rank(p)}</b></div>`).join('');
+      `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.04)"><span><b>${who}</b> <span style="color:var(--muted)">${escAttr(p.rid)}</span></span><b style="white-space:nowrap">${esc(rank(p))}</b></div>`).join('');
   }
   let count = 0, timer = null, reopenT = null;
   const last = () => { try { return +localStorage.getItem(KEY) || 0; } catch (e) { return 0; } };

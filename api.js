@@ -15,6 +15,7 @@ window.SQC = (function(){
   try { const st = document.createElement('style'); st.textContent = 'html:not(.sqc-org) .sqc-org-only{ display:none !important; }'; (document.head || document.documentElement).appendChild(st); } catch (e) {}
   // Pinta "org" al instante con la sesión guardada (sin esperar a la API); mountNav lo confirma después.
   try { const u = JSON.parse(localStorage.getItem('sqc_user') || 'null'); if (localStorage.getItem('sqc_token') && u && u.external !== true) document.documentElement.classList.add('sqc-org'); } catch (e) {}
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const TOKEN_KEY = 'sqc_token';
   const token = () => localStorage.getItem(TOKEN_KEY);
   const setToken = t => localStorage.setItem(TOKEN_KEY, t);
@@ -78,9 +79,9 @@ window.SQC = (function(){
       if (acc){
         acc.className = 'user-pill'; acc.href = 'perfil.html';
         acc.innerHTML = (user.avatar
-          ? '<img class="uava" src="' + user.avatar + '">'
-          : '<span class="uava">' + (user.nickname || '?').slice(0,1).toUpperCase() + '</span>')
-          + '<span>' + (user.nickname || '') + '</span>';
+          ? '<img class="uava" src="' + esc(user.avatar) + '">'
+          : '<span class="uava">' + esc((user.nickname || '?').slice(0,1).toUpperCase()) + '</span>')
+          + '<span>' + esc(user.nickname) + '</span>';
       }
       if (logout){ logout.style.display = ''; logout.onclick = () => { clearToken(); location.href = 'index.html'; }; }
     } else {

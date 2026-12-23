@@ -177,7 +177,7 @@
     </form>
   </div>
 
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
   const $ = id => document.getElementById(id);
 
@@ -309,7 +309,8 @@
       const res = await SQC.api('/login', { method:'POST', body:{ email:d.email, password:d.password } });
       SQC.setToken(res.token);
       msg.className = 'msg ok'; msg.textContent = `¡Hola de nuevo, ${res.user.nickname}! Redirigiendo…`;
-      setTimeout(() => { window.location.href = res.user.external ? 'index.html' : 'herramientas.html#blueshells'; }, 400);
+      let lk = ''; try { lk = (sessionStorage.getItem('sqc_link_code') || '').replace(/[^A-Z0-9]/g, ''); } catch (e) {}   // venía de vincular su overlay
+      setTimeout(() => { window.location.href = lk && !res.user.external ? 'vincular.html?code=' + lk : res.user.external ? 'index.html' : 'herramientas.html#blueshells'; }, 400);
     } catch (err) { msg.className = 'msg err'; msg.textContent = err.message; }
   });
 </script>

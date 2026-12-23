@@ -137,12 +137,18 @@
       <div class="msg" id="smurf-msg"></div>
     </div>
 
+    <div class="card" id="ov-box" style="display:none">
+      <h2 style="font-size:18px;margin-bottom:4px">Overlays vinculados</h2>
+      <div style="color:var(--muted);font-size:13px;margin-bottom:12px">Los computadores donde vinculaste el overlay. Si cambias tu contraseña, se desvinculan todos.</div>
+      <div id="ov-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+
     <div class="logout-box">
       <button class="logout-btn" id="logout-btn">Cerrar sesión</button>
     </div>
   </main>
 
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
   const $ = id => document.getElementById(id);
   let avatarData = null;
@@ -228,6 +234,17 @@
     $('logout-btn').addEventListener('click', doLogout);
     $('logout').addEventListener('click', doLogout);
 
+    // ===== Overlays vinculados =====
+    async function loadOverlays(){
+      let list; try { list = await SQC.api('/overlay/devices'); } catch { return; }
+      $('ov-box').style.display = list.length ? '' : 'none';
+      const f = d => new Date(d).toLocaleDateString('es-CL', { day:'numeric', month:'short', year:'numeric' });
+      $('ov-list').innerHTML = list.map(d => `<div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.04);border:1px solid var(--line-2);border-radius:10px;padding:9px 12px;font-size:13px">
+        <span style="flex:1">Vinculado el ${f(d.created_at)} <span style="color:var(--muted)">· último uso ${f(d.last_seen)}</span></span><button type="button" class="file-btn" data-ov="${Number(d.id)}">Desvincular</button></div>`).join('');
+      $('ov-list').querySelectorAll('[data-ov]').forEach(b => b.onclick = async () => { b.disabled = true; try { await SQC.api('/overlay/devices/' + b.dataset.ov + '/delete', { method:'POST' }); } catch {} loadOverlays(); });
+    }
+    loadOverlays();
+
     // ===== Cuentas smurf =====
     function smurfMsg(t, err){ const m = $('smurf-msg'); m.className = 'msg ' + (err ? 'err' : 'ok'); m.textContent = t; }
     async function loadSmurfs(){
@@ -236,7 +253,7 @@
         const el = $('smurf-list');
         el.innerHTML = list.length
           ? list.map(s => `<div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.03);border:1px solid var(--line-2);border-radius:10px;padding:9px 12px">
-              <span style="flex:1;font-size:14px;font-weight:600">${s.riotid}</span>
+              <span style="flex:1;font-size:14px;font-weight:600">${String(s.riotid).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>
               <span style="font-size:9px;font-weight:800;color:#c084fc;background:rgba(192,132,252,.14);border:1px solid rgba(192,132,252,.4);padding:2px 7px;border-radius:6px">SMURF</span>
               <button type="button" class="smurf-del" data-id="${s.id}" title="Quitar" style="background:none;border:0;color:rgba(255,255,255,.4);cursor:pointer;font-size:16px">✕</button>
             </div>`).join('')

@@ -169,7 +169,7 @@ app.use((req, res, next) => (/^\/api\/(ingest|overlay\/team-game)$/.test(req.pat
   : /^\/api\/(register|register-external|me\/update|admin\/message|blueshells\/launch)$/.test(req.path) ? jsonM : jsonS)(req, res, next));
 // Los textos que llegan no pueden traer etiquetas HTML (varias páginas los insertan como HTML). Confesiones y links ya se escapan al mostrarlos.
 app.use((req, _res, next) => { if (req.body && typeof req.body === 'object' && !/^\/api\/(ingest|confessions|links)$/i.test(req.path)) req.body = cleanDeep(req.body, /^\/api\/overlay\//i.test(req.path)); next(); });
-app.use((req,res,next)=>{ res.header('Access-Control-Allow-Origin','*'); res.header('Access-Control-Allow-Headers','Content-Type,Authorization'); res.header('Access-Control-Allow-Methods','GET,POST,OPTIONS'); if(req.method==='OPTIONS') return res.sendStatus(204); next(); });
+app.use((req,res,next)=>{ res.header('Access-Control-Allow-Origin','*'); res.header('Access-Control-Allow-Headers','Content-Type,Authorization,X-Overlay-Token'); res.header('Access-Control-Allow-Methods','GET,POST,OPTIONS'); if(req.method==='OPTIONS') return res.sendStatus(204); next(); });
 
 const wrap = fn => (req,res) => fn(req,res).catch(e => { console.error(e); res.status(500).json({ error:'Error del servidor' }); });
 // Sesiones largas (1 año) y /api/me las renueva solas: nadie queda deslogueado mientras use la web o la app.
@@ -1382,6 +1382,95 @@ app.get('/api/overlay/ranking', wrap(async (req, res) => {
   OV_RANK.data = { players, updatedAt: snap.updatedAt || null }; OV_RANK.at = Date.now();
   res.json(OV_RANK.data);
 }));
+// ---- Identificación del overlay ----
+// El overlay se vincula a una cuenta de la web: muestra un código, el jugador lo confirma con su sesión en /vincular y
+// el overlay recibe su propio token (header X-Overlay-Token). Desde ahí, los reportes y mensajes de ESA cuenta solo se
+// aceptan de un overlay vinculado: ya no basta con saber su Riot ID. Quien no ha vinculado sigue como antes (versiones
+// viejas); con OVERLAY_REQUIRE_LINK=1 se exige a todos.
+const OV_REQUIRE = process.env.OVERLAY_REQUIRE_LINK === '1';
+const ovHash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+const OV_CODES = new Map();   // código -> { secret (hash), rid, at, uid, nick }   (10 min, en memoria)
+const OV_DEV = new Map();     // hash del token -> { at, dev }
+const OV_LINKED = new Map();  // uid -> { at, on }
+const ovDrop = uid => { uid = Number(uid); OV_LINKED.delete(uid); for (const [k, c] of OV_DEV) if (!c.dev || c.dev.uid === uid) OV_DEV.delete(k); };
+async function ovDevice(req){
+  const t = String(req.headers['x-overlay-token'] || ''); if (!/^ovt_[a-f0-9]{64}$/.test(t)) return null;
+  const h = ovHash(t), c = OV_DEV.get(h); if (c && Date.now() - c.at < 60000) return c.dev;
+  const r = await q1(`SELECT d.id, d.user_id AS uid, u.nickname AS nick FROM overlay_devices d JOIN users u ON u.id = d.user_id
+                      WHERE d.token_hash=$1 AND d.tv = coalesce(u.token_version,0) AND u.org_ok IS NOT FALSE`, [h]);
+  if (OV_DEV.size > 2000) OV_DEV.clear();
+  OV_DEV.set(h, { at: Date.now(), dev: r || null });
+  if (r) q("UPDATE overlay_devices SET last_seen=now() WHERE id=$1 AND last_seen < now() - interval '1 hour'", [r.id]).catch(() => {});
+  return r || null;
+}
+// ¿La cuenta tiene algún overlay vinculado en uso? (sin señales por 30 días deja de exigirse, para no dejar a nadie fuera)
+async function ovLinked(uid){
+  const c = OV_LINKED.get(uid); if (c && Date.now() - c.at < 60000) return c.on;
+  const on = !!(await q1(`SELECT 1 FROM overlay_devices d JOIN users u ON u.id = d.user_id
+                          WHERE d.user_id=$1 AND d.tv = coalesce(u.token_version,0) AND d.last_seen > now() - interval '30 days' LIMIT 1`, [uid]));
+  OV_LINKED.set(uid, { at: Date.now(), on }); return on;
+}
+// own=true: datos privados (mensajes), solo el overlay del dueño. own=false: reportes, sirve el overlay vinculado de
+// cualquier jugador de la org (hay cuentas que juega otra persona), pero nunca uno anónimo.
+async function ovAllowed(req, riotid, own){
+  const uid = await ownerIdCached(String(riotid || '').trim()); if (!uid && !OV_REQUIRE) return true;
+  const dev = await ovDevice(req);
+  if (dev) return !own || dev.uid === uid;
+  return !OV_REQUIRE && !(await ovLinked(uid));
+}
+const OV_DENY = { error: 'Esta cuenta tiene su overlay vinculado: vincula este overlay desde el panel (Alt+X)', needLink: true };
+const ovCodeOf = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const ovCodeGet = v => { const k = ovCodeOf(v), c = OV_CODES.get(k); if (c && Date.now() - c.at > 600000){ OV_CODES.delete(k); return null; } return c || null; };
+app.post('/api/overlay/link/start', wrap(async (req, res) => {
+  if (tooMany(req, 'ovlink', 10, 10 * 60000)) return res.status(429).json({ error: 'Demasiados intentos: espera unos minutos' });
+  for (const [k, c] of OV_CODES) if (Date.now() - c.at > 600000) OV_CODES.delete(k);
+  if (OV_CODES.size > 500) return res.status(503).json({ error: 'Intenta en unos minutos' });
+  const AB = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code;
+  do { code = Array.from({ length: 8 }, () => AB[crypto.randomInt(AB.length)]).join(''); } while (OV_CODES.has(code));
+  const secret = crypto.randomBytes(24).toString('hex');
+  OV_CODES.set(code, { secret: ovHash(secret), rid: cleanTxt(String((req.body || {}).riotid || '').slice(0, 40)), at: Date.now(), uid: null });
+  res.json({ code, secret });
+}));
+app.post('/api/overlay/link/poll', wrap(async (req, res) => {
+  const b = req.body || {}, c = ovCodeGet(b.code);
+  if (!c || ovHash(b.secret || '') !== c.secret) return res.status(404).json({ error: 'El código venció' });
+  if (!c.uid) return res.json({ status: 'pending' });
+  OV_CODES.delete(ovCodeOf(b.code));
+  const u = await q1('SELECT id, nickname, token_version FROM users WHERE id=$1', [c.uid]); if (!u) return res.status(404).json({ error: 'Cuenta no encontrada' });
+  const token = 'ovt_' + crypto.randomBytes(32).toString('hex');
+  await q('INSERT INTO overlay_devices (user_id, token_hash, tv) VALUES ($1,$2,$3)', [u.id, ovHash(token), u.token_version || 0]);
+  await q('DELETE FROM overlay_devices WHERE user_id=$1 AND id NOT IN (SELECT id FROM overlay_devices WHERE user_id=$1 ORDER BY id DESC LIMIT 6)', [u.id]);
+  ovDrop(u.id);
+  res.json({ status: 'ok', token, nickname: u.nickname });
+}));
+app.get('/api/overlay/link/code', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (tooMany(req, 'ovcode', 30, 10 * 60000)) return res.status(429).json({ error: 'Demasiados intentos: espera unos minutos' });
+  const c = ovCodeGet(req.query.code); if (!c || c.uid) return res.status(404).json({ error: 'Código vencido o inválido. Genera otro desde el overlay.' });
+  res.json({ code: ovCodeOf(req.query.code), rid: c.rid });
+}));
+app.post('/api/overlay/link/confirm', auth, wrap(async (req, res) => {
+  if (tooMany(req, 'ovcode', 30, 10 * 60000)) return res.status(429).json({ error: 'Demasiados intentos: espera unos minutos' });
+  const c = ovCodeGet((req.body || {}).code); if (!c || c.uid) return res.status(404).json({ error: 'Código vencido o inválido. Genera otro desde el overlay.' });
+  c.uid = req.user.id; res.json({ ok: true });
+}));
+app.get('/api/overlay/link/status', wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store'); const d = await ovDevice(req);
+  res.json(d ? { linked: true, nickname: d.nick } : { linked: false });
+}));
+app.post('/api/overlay/link/remove', wrap(async (req, res) => {   // desvincular desde el propio overlay
+  const d = await ovDevice(req); if (d){ await q('DELETE FROM overlay_devices WHERE id=$1', [d.id]); ovDrop(d.uid); }
+  res.json({ ok: true });
+}));
+app.get('/api/overlay/devices', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await q('SELECT id, created_at, last_seen FROM overlay_devices WHERE user_id=$1 AND tv=$2 ORDER BY id DESC', [req.user.id, req.user.token_version || 0]));
+}));
+app.post('/api/overlay/devices/:id/delete', auth, wrap(async (req, res) => {
+  await q('DELETE FROM overlay_devices WHERE id=$1 AND user_id=$2', [parseInt(req.params.id, 10) || 0, req.user.id]); ovDrop(req.user.id);
+  res.json({ ok: true });
+}));
+
 app.post('/api/overlay/report', wrap(async (req,res) => {
   if (tooMany(req, 'ovrep', 200, 10 * 60000)) return res.status(429).json({ error:'Demasiados reportes' });
   const b = req.body || {};
@@ -1391,6 +1480,7 @@ app.post('/api/overlay/report', wrap(async (req,res) => {
   if (REPORT_SECRET) allowed = b.secret === REPORT_SECRET;
   else allowed = !!(await q1('SELECT 1 FROM users WHERE riotid=$1 UNION SELECT 1 FROM roster WHERE riotid=$1 UNION SELECT 1 FROM smurfs WHERE riotid=$1', [riotid]));
   if (!allowed) return res.status(403).json({ error:'no autorizado' });
+  if (!(await ovAllowed(req, riotid, false))) return res.status(403).json(OV_DENY);
   const entry = cleanEntry(b.entry);
   await q(`INSERT INTO overlay_reports (riotid,entry,in_game,updated_at) VALUES ($1,$2::jsonb,$3,now())
            ON CONFLICT (riotid) DO UPDATE SET entry=$2::jsonb, in_game=$3, updated_at=now()`,
@@ -1442,6 +1532,7 @@ app.post('/api/overlay/game-ended', wrap(async (req, res) => {
   const k = ovNrk(riotid);
   const known = await q1("SELECT 1 FROM users WHERE lower(regexp_replace(riotid, '[[:space:]]', '', 'g')) = $1 UNION SELECT 1 FROM smurfs WHERE lower(regexp_replace(riotid, '[[:space:]]', '', 'g')) = $1 UNION SELECT 1 FROM roster WHERE lower(regexp_replace(riotid, '[[:space:]]', '', 'g')) = $1", [k]);
   if (!known) return res.status(403).json({ error: 'cuenta no registrada' });
+  if (!(await ovAllowed(req, riotid, false))) return res.status(403).json(OV_DENY);
   await q('INSERT INTO overlay_game_end (riotid, game_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [riotid, gameId]);
   // Riot tarda ~1 min en publicar la partida: se despierta el ciclo del ranking en 60 s (y se reintenta solo si aún no está)
   setTimeout(() => { try { RUNNER_WAKE && RUNNER_WAKE(); } catch {} }, 60000);
@@ -1453,6 +1544,7 @@ app.post('/api/overlay/ranked-result', wrap(async (req, res) => {
   if (!/^.+#.+$/.test(riotid) || !Array.isArray(g.players) || !g.players.length || g.players.length > 12) return res.status(400).json({ error: 'datos inválidos' });
   g.players = g.players.filter(p => p && typeof p === 'object').map(p => ({ ...p, rid: String(p.rid || '').slice(0, 40), teamId: Number(p.teamId) === 200 ? 200 : 100 }));
   if (REPORT_SECRET && b.secret !== REPORT_SECRET) return res.status(403).json({ error: 'no autorizado' });
+  if (!(await ovAllowed(req, riotid, false))) return res.status(403).json(OV_DENY);
   await rkInit();
   const gameId = String(g.gameId || '').replace(/\D/g, '').slice(0, 20);
   if (!gameId) return res.status(400).json({ error: 'falta gameId' });
@@ -1589,6 +1681,7 @@ app.post('/api/overlay/team-game', wrap(async (req, res) => {
   if (tooMany(req, 'ovteam', 40, 10 * 60000)) return res.status(429).json({ error: 'Demasiados envíos' });
   const b = req.body || {}, k = nrSmurf(b.riotid || ''), gameId = String(b.gameId || '').replace(/\D/g, '').slice(0, 20);
   if (!k.includes('#') || !gameId || !b.game || typeof b.game !== 'object') return res.status(400).json({ error: 'datos inválidos' });
+  if (!(await ovAllowed(req, b.riotid, false))) return res.status(403).json(OV_DENY);
   const rows = await q("SELECT id, summary FROM team_games WHERE game_id=$1 AND (status='requested' OR (status='pending' AND data IS NULL))", [gameId]);
   if (!rows.length) return res.json({ ok: true, ignored: 'no pedida' });
   const norm = tgNormGame(b.game);
@@ -1784,6 +1877,8 @@ app.get('/api/overlay/messages', wrap(async (req,res) => {
   if (!riotid) return res.json([]);
   const uid = await ownerIdCached(riotid);
   if (!uid) return res.json([]);
+  res.set('Cache-Control', 'no-store');
+  if (!(await ovAllowed(req, riotid, true))) return res.status(403).json(OV_DENY);
   const c = OVL_MSGS.get(uid);
   if (c && Date.now() - c.at < OVL_TTL) return res.json(c.data);
   const data = await q(`SELECT id, text, audio, created_at FROM admin_messages
@@ -1971,7 +2066,7 @@ app.post('/api/admin/penalty/remove', auth, requireAdmin, wrap(async (req,res) =
 
 // ---- Confirmación de perfiles (el registro queda "por confirmar" hasta que el admin lo apruebe) ----
 app.get('/api/admin/unconfirmed', auth, requireAdmin, wrap(async (req,res) =>
-  res.json(await q(`SELECT id, nickname, riotid, pos1, pos2, champ1, champ2, champ3, flash_slot AS "flashSlot", main, discord, created_at
+  res.json(await q(`SELECT id, nickname, riotid, pos1, pos2, champ1, champ2, champ3, flash_slot AS "flashSlot", main, discord, created_at, (org_ok IS FALSE) AS pending
     FROM users WHERE confirmed = false ORDER BY created_at`))));
 app.post('/api/admin/confirm', auth, requireAdmin, wrap(async (req,res) => {
   const id = Number(req.body && req.body.userId);

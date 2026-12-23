@@ -107,11 +107,12 @@
   </main>
 
 <script src="players.js"></script>
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script>
   const FIXCHAMP = { FiddleSticks:'Fiddlesticks' };
   let DDV = (window.SQC_DATA && window.SQC_DATA.ddragonVersion) || '16.15.1';
-  const champUrl = c => c ? `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/champion/${FIXCHAMP[c]||c}.png` : '';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const champUrl = c => c ? `https://ddragon.leagueoflegends.com/cdn/${DDV}/img/champion/${encodeURIComponent(FIXCHAMP[c]||c)}.png` : '';
   const opgg = rid => { const [n,t] = rid.split('#'); return `https://op.gg/summoners/las/${encodeURIComponent(n)}-${encodeURIComponent(t||'')}`; };
   const logUrl = id => { const num = String(id).split('_')[1] || id; return `https://www.leagueofgraphs.com/match/las/${num}`; };
   const fdate = ms => ms ? new Date(ms).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
@@ -120,9 +121,9 @@
     const res = p.win ? '<span class="res w">Ganó</span>'
       : p.noLp ? '<span class="res n" style="color:var(--muted)" title="Derrota mitigada: Riot no restó LP (compañero AFK o con conducta disruptiva)">Derrota mitigada</span>'
       : '<span class="res l">Perdió</span>';
-    return `<a class="pl" href="${opgg(p.rid)}" target="_blank" rel="noopener" title="op.gg de ${p.nm}">
+    return `<a class="pl" href="${opgg(p.rid)}" target="_blank" rel="noopener" title="op.gg de ${esc(p.nm)}">
       <img src="${champUrl(p.champ)}" onerror="this.style.visibility='hidden'">
-      <span><span class="nm">${p.nm}</span> ${res}</span></a>`;
+      <span><span class="nm">${esc(p.nm)}</span> ${res}</span></a>`;
   }
 
   // "Visto" por usuario (localStorage): marca de tiempo del encuentro más reciente ya visto.

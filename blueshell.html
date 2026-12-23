@@ -177,7 +177,7 @@
     <div class="note">Las Blue Shells se lanzan y entregan de verdad entre jugadores. Cooldowns y verificación gestionados por la organización.</div>
   </main>
 
-<script src="api.js?v=20261206"></script>
+<script src="api.js?v=20261223"></script>
 <script src="roulette.js"></script>
 <script>
   const $ = id => document.getElementById(id);
@@ -187,6 +187,7 @@
     'Sin Flash':'sin-flash','Autofill':'autofill','Sin botas y sin pies veloces':'sin-botas','Hechizos cambiados':'hechizos-cambiados',
     'Sin pociones ni pinks':'sin-pociones','Sin objetos completos hasta min 15':'sin-objetos-min15','Reverse':'reverse','Clase de campeón aleatoria':'clase-campeon',
   };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const IMG = name => `overlay/assets/shells/${SLUG[name]||'reverse'}.png`;
   const reverseChance = pos => pos ? Math.min(pos, 5) : 5;
 
@@ -201,7 +202,7 @@
       const drop = await SQC.api('/drop');
       if (drop && drop.reto){
         const b = $('drop-banner'); b.style.display = '';
-        b.innerHTML = `<span class="dd-tag">DROP DIARIO</span>${drop.reto} <span class="dd-sub">— el primero que lo cumpla se lleva una Blue Shell</span>`;
+        b.innerHTML = `<span class="dd-tag">DROP DIARIO</span>${esc(drop.reto)} <span class="dd-sub">— el primero que lo cumpla se lleva una Blue Shell</span>`;
       }
     } catch {}
 
@@ -212,7 +213,7 @@
       const players = await SQC.api('/participants');
       const others = players.filter(p => p.id !== user.id);
       $('target').innerHTML = others.length
-        ? others.map(p => `<option value="${p.id}" data-pos="${p.pos||''}">${p.pos?('#'+p.pos+' · '):''}${p.nickname}</option>`).join('')
+        ? others.map(p => `<option value="${p.id}" data-pos="${p.pos||''}">${p.pos?('#'+p.pos+' · '):''}${esc(p.nickname)}</option>`).join('')
         : '<option value="">— no hay otros participantes registrados —</option>';
       updateRevHint();
     }
@@ -231,7 +232,7 @@
     function renderInv(){
       $('inv-count').textContent = `(${data.inventory.length}/${data.max||3})`;
       $('inv').innerHTML = data.inventory.length
-        ? data.inventory.map(s => `<div class="shell"><img src="overlay/assets/shells/reverse.png" onerror="this.style.visibility='hidden'"><div class="bs">BLUE SHELL</div><div class="motivo">${s.motivo||''}</div><div class="date">${fdate(s.created_at)}</div></div>`).join('')
+        ? data.inventory.map(s => `<div class="shell"><img src="overlay/assets/shells/reverse.png" onerror="this.style.visibility='hidden'"><div class="bs">BLUE SHELL</div><div class="motivo">${esc(s.motivo)}</div><div class="date">${fdate(s.created_at)}</div></div>`).join('')
         : '<div class="empty">No tienes Blue Shells. Consíguelas con pentakills, rachas, comebacks, etc.</div>';
       $('throw').disabled = data.inventory.length === 0;
     }
@@ -243,11 +244,11 @@
       const list = hMode === 'received' ? data.received : data.sent;
       if (!list.length){ $('hist').innerHTML = '<div class="empty">Sin registros.</div>'; return; }
       $('hist').innerHTML = list.map(h => {
-        const who = `${hMode === 'received' ? 'de' : 'a'} <b>${h.other}</b>`;
+        const who = `${hMode === 'received' ? 'de' : 'a'} <b>${esc(h.other)}</b>`;
         const badge = h.estado === 'cumplido' ? '<span class="badge done">Cumplido</span>' : '<span class="badge pend">Pendiente</span>';
         const markBtn = (hMode === 'received' && h.estado === 'pendiente') ? `<button class="mark" data-id="${h.id}">Marcar cumplido</button>` : '';
         return `<div class="h-item"><img src="${IMG(h.castigo)}" onerror="this.style.visibility='hidden'">
-          <div class="h-info"><div class="h-cast">${h.castigo}</div><div class="h-who">${who}</div><div class="h-date">${fdate(h.created_at)}</div></div>
+          <div class="h-info"><div class="h-cast">${esc(h.castigo)}</div><div class="h-who">${who}</div><div class="h-date">${fdate(h.created_at)}</div></div>
           ${markBtn}${badge}</div>`;
       }).join('');
       document.querySelectorAll('.mark').forEach(b => b.addEventListener('click', async () => {
@@ -328,7 +329,7 @@
         const subtitle = r.bounce ? '↩️ ¡Rebotó! El castigo te toca a TI' : `Le lanzaste una Blue Shell a ${r.target}`;
         SQCRoulette.show({ castigo: r.castigo, audio, subtitle, champIcon: r.champIcon, champName: r.champ, onDone: async () => {
           if (r.bounce){ res.className = 'result bounce'; res.innerHTML = `↩️ <b>¡Rebotó!</b> El castigo te toca a TI: <b>${r.castigo}</b>`; }
-          else { res.className = 'result ok'; res.innerHTML = `🛡 Le lanzaste una Blue Shell a <b>${r.target}</b>. Le tocó: <b>${r.castigo}</b>`; }
+          else { res.className = 'result ok'; res.innerHTML = `🛡 Le lanzaste una Blue Shell a <b>${esc(r.target)}</b>. Le tocó: <b>${r.castigo}</b>`; }
           bsClearAudio();
           await refresh();
         }});
