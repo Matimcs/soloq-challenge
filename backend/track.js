@@ -32,7 +32,7 @@ async function riot(url){
 }
 
 module.exports = function setupTrack(app, { q, q1, wrap, auth, isSuper, reqIdentity, reqIsAdmin, tooMany }){
-  const superOnly = (req, res, next) => isSuper(req.user && req.user.riotid) ? next() : res.status(403).json({ error: 'Solo superadmin' });
+  const superOnly = (req, res, next) => isSuper(req.user && req.user.id) ? next() : res.status(403).json({ error: 'Solo superadmin' });
 
   // Baja las partidas nuevas de una cuenta (la primera vez, las últimas FIRST_COUNT) a track_matches. Devuelve cuántas cuentan.
   // full = todo el historial (cuenta recién inscrita); si no, solo las partidas desde la última guardada.
@@ -145,7 +145,7 @@ module.exports = function setupTrack(app, { q, q1, wrap, auth, isSuper, reqIdent
   const isMine = (r, id, claim) => (id.uid && r.user_id === id.uid) || (id.xid && r.ext_id === id.xid) || (!!claim && r.claim === claim);
   app.get('/api/cuentas', wrap(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    const id = reqIdentity(req), claim = String(req.headers['x-claim'] || '').slice(0, 64);
+    const id = await reqIdentity(req), claim = String(req.headers['x-claim'] || '').slice(0, 64);
     const rows = await q(`SELECT c.*, u.nickname AS org_nick, x.nickname AS ext_nick FROM challenge_accounts c
                           LEFT JOIN users u ON u.id = c.user_id LEFT JOIN ext_users x ON x.id = c.ext_id ORDER BY c.level DESC NULLS LAST, c.created_at`);
     const me = id.uid ? await q1('SELECT nickname FROM users WHERE id=$1', [id.uid]) : null;
@@ -167,7 +167,7 @@ module.exports = function setupTrack(app, { q, q1, wrap, auth, isSuper, reqIdent
   app.post('/api/cuentas', wrap(async (req, res) => {
     if (tooMany(req, 'cuentas', 6, 3600e3)) return res.status(429).json({ error: 'Demasiados intentos. Prueba en un rato.' });
     if (!KEY()) return res.status(503).json({ error: 'La revisión de cuentas no está disponible ahora' });
-    const b = req.body || {}; let id = reqIdentity(req), claim = String(b.claim || '').slice(0, 64);
+    const b = req.body || {}; let id = await reqIdentity(req), claim = String(b.claim || '').slice(0, 64);
     // Un admin puede inscribirla para otro: un jugador de la org (for_user) u otra persona por nombre (for_other)
     if ((b.for_user || b.for_other) && id.uid && await reqIsAdmin(req)){
       if (b.for_user){ const u = await q1('SELECT id FROM users WHERE id=$1', [Number(b.for_user)]); if (!u) return res.status(400).json({ error: 'Ese jugador no existe' }); id = { uid: u.id }; }
@@ -207,7 +207,7 @@ module.exports = function setupTrack(app, { q, q1, wrap, auth, isSuper, reqIdent
   }));
   app.post('/api/cuentas/:id/delete', wrap(async (req, res) => {
     const r = await q1('SELECT * FROM challenge_accounts WHERE id=$1', [Number(req.params.id)]); if (!r) return res.status(404).json({ error: 'No existe' });
-    const id = reqIdentity(req), claim = String((req.body || {}).claim || '').slice(0, 64);
+    const id = await reqIdentity(req), claim = String((req.body || {}).claim || '').slice(0, 64);
     if (!isMine(r, id, claim) && !(await reqIsAdmin(req))) return res.status(403).json({ error: 'Solo puedes quitar tu propia cuenta' });
     await q('DELETE FROM challenge_accounts WHERE id=$1', [r.id]); res.json({ ok: true });
   }));

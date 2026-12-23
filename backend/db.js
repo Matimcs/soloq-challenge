@@ -295,6 +295,8 @@ async function init(){
     -- con sus canales. Si alguien de la org se los cruza, el overlay y Live Games los marcan (y su stream si está en vivo).
     -- Confesiones anónimas (Herramientas). user_id se guarda SOLO para limitar envíos y moderar: nunca se muestra.
     -- LeagueUch Awards: un voto por usuario de la org y categoría (picks = ids de users; 2 en "Dúo inseparable").
+    -- cuenta aprobada por un admin para entrar a la org (las nuevas parten en false; las que ya existían quedan en true)
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS org_ok BOOLEAN DEFAULT true;
     CREATE TABLE IF NOT EXISTS awards_votes (
       user_id    INTEGER NOT NULL,
       category   TEXT NOT NULL,

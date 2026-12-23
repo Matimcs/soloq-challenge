@@ -428,6 +428,15 @@ async function getSoloEntry(puuid, opts) {
 }
 
 // Rango de una cuenta del ranking: con la segunda key si está configurada (su propio límite); si falla, con la principal.
+// ¿El rango que manda el overlay es creíble? Cualquiera puede mandar uno, así que se compara con el último confirmado por Riot
+// (máx. 20 min): pocas partidas de diferencia y un cambio de LP acorde. Si no calza, se le pregunta a Riot.
+const REP_VERIFY = 20 * 60 * 1000;
+function plausibleRep(rep, base){
+  if (!base || !base.tier) return false;
+  const games = (rep.wins + rep.losses) - (base.wins + base.losses);
+  if (games < 0 || games > 4 || rep.wins < base.wins || rep.losses < base.losses) return false;
+  return Math.abs(absLP(rep) - absLP(base)) <= (games ? games * 60 : 0);
+}
 async function getTrackedEntry(rid, puuid){
   if (API_KEY_2 && rid){
     try {
@@ -758,10 +767,15 @@ function rankText(entry) {
       const idle = Date.now() - lastGame > 2 * 24 * 3600 * 1000;
       const cachedRank = rankStore[puuid];
 
-      let entry;
-      if (repEntry) { entry = repEntry; }                                  // rango GRATIS del overlay
+      let entry, riotOk = cachedRank && cachedRank.vEntry ? { vEntry: cachedRank.vEntry, vAt: cachedRank.vAt } : null;   // último rango confirmado por Riot
+      if (repEntry && riotOk && Date.now() - riotOk.vAt < REP_VERIFY && plausibleRep(repEntry, riotOk.vEntry)) { entry = repEntry; }   // rango GRATIS del overlay
       else if (idle && cachedRank && Date.now() - cachedRank.at < 45 * 60 * 1000) { entry = cachedRank.entry; }   // inactiva: rango reciente en caché
-      else { entry = await getTrackedEntry(rid, puuid); await sleep(API_KEY_2 ? 60 : 110); }
+      else {
+        entry = await getTrackedEntry(rid, puuid); await sleep(API_KEY_2 ? 60 : 110);
+        if (entry) riotOk = { vEntry: entry, vAt: Date.now() };
+        // Riot tarda 1-2 min en sumar la última partida: si el overlay ya la trae y calza, vale el overlay (evita que el LP retroceda)
+        if (entry && repEntry && repEntry.wins + repEntry.losses > entry.wins + entry.losses && plausibleRep(repEntry, entry)) entry = repEntry;
+      }
 
       let raw;
       // el overlay dice que NO está en partida: se le cree 2 de cada 3 ciclos (si se equivoca o quedó atrasado, igual se revisa a Riot)
@@ -770,7 +784,7 @@ function rankText(entry) {
       else { raw = await getSpectator(puuid); await sleep(110); }
 
       rankCache.set(puuid, entry);
-      if (!(cachedRank && entry === cachedRank.entry && idle)) rankStore[puuid] = { entry, at: Date.now() };   // trackeado → fresco (si vino de la caché por inactiva, conserva su hora para refrescarlo a los 45 min)
+      if (!(cachedRank && entry === cachedRank.entry && idle)) rankStore[puuid] = { entry, at: Date.now(), ...(riotOk || {}) };   // trackeado → fresco (si vino de la caché por inactiva, conserva su hora para refrescarlo a los 45 min)
       const [name] = rid.split('#');
       trackedByPuuid.set(puuid, { nm:name, rid });
 

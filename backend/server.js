@@ -24,8 +24,36 @@ const { runCheck } = require('./checker');
 const { runGrant } = require('./granter');
 
 const PORT = process.env.PORT || 8123;
-const JWT_SECRET = process.env.JWT_SECRET || 'sqc-dev-secret-cambiar-en-produccion';
-const ADMIN_RIDS = new Set(['SionAntisionista#SAS', 'SKT T1 seiya157#LAS']);
+// Sin JWT_SECRET se usa uno al azar por arranque (las sesiones no sobreviven al reinicio). Nunca un valor fijo: el repo es público.
+if (!process.env.JWT_SECRET) console.warn('⚠ Falta JWT_SECRET: las sesiones se cierran en cada reinicio');
+const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(48).toString('hex');
+const SUPER_ID = 1;   // superadmin: por id de usuario (el Riot ID lo puede cambiar cada uno, no sirve para dar permisos)
+
+// ---- Validación de lo que manda el navegador / overlay ----
+const ridNorm = r => String(r || '').toLowerCase().replace(/\s+/g, '');
+const RID_RE = /^[^#<>"`\\\u0000-\u001f]{2,24}#[^#<>"`\\\u0000-\u001f]{2,8}$/;
+const cleanTxt = (v, n) => String(v == null ? '' : v).replace(/[<>"`\\\u0000-\u001f]/g, '').trim().slice(0, n);   // nombres cortos: sin nada que pueda ser HTML
+const okAvatar = v => typeof v === 'string' && v.length < 400000 && /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
+const POS_OK = new Set(['Top', 'Jungla', 'Medio', 'ADC', 'Support']);
+const EMAIL_RE = /^[^@\s<>"'`]+@[^@\s<>"'`]+\.[^@\s<>"'`]+$/;
+// Recorre un cuerpo JSON y neutraliza < y > (y comillas si quotes) en todos los textos, salvo contraseñas, tokens y archivos.
+const RAW_KEYS = new Set(['password', 'token', 'audio', 'avatar', 'secret']);
+function cleanDeep(x, quotes){
+  if (typeof x === 'string'){ const s = x.replace(/</g, '‹').replace(/>/g, '›'); return quotes ? s.replace(/["`]/g, '') : s; }
+  if (Array.isArray(x)) return x.map(v => cleanDeep(v, quotes));
+  if (x && typeof x === 'object'){ const o = {}; for (const k of Object.keys(x)) if (k !== '__proto__') o[cleanDeep(k, true)] = RAW_KEYS.has(k) ? x[k] : cleanDeep(x[k], quotes); return o; }
+  return x;
+}
+// Rango que manda el overlay: solo valores posibles (antes se guardaba tal cual y llegaba al ranking).
+const OV_TIERS = new Set(['IRON','BRONZE','SILVER','GOLD','PLATINUM','EMERALD','DIAMOND','MASTER','GRANDMASTER','CHALLENGER']);
+function cleanEntry(e){
+  if (!e || typeof e !== 'object' || !OV_TIERS.has(e.tier)) return null;
+  const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+  const apex = ['MASTER','GRANDMASTER','CHALLENGER'].includes(e.tier);
+  if (!int(e.leaguePoints, apex ? 5000 : 100) || !int(e.wins, 10000) || !int(e.losses, 10000)) return null;
+  if (!apex && !['I','II','III','IV'].includes(e.rank)) return null;
+  return { tier: e.tier, rank: apex ? '' : e.rank, leaguePoints: e.leaguePoints, wins: e.wins, losses: e.losses, hotStreak: !!e.hotStreak };
+}
 // Secreto opcional para que el overlay (exe) reporte datos y ahorre API a la nube.
 // Si no está configurado, se aceptan reportes solo de cuentas conocidas (registradas o en roster).
 const REPORT_SECRET = process.env.REPORT_SECRET || null;
@@ -133,7 +161,14 @@ const app = express();
 // gzip en el origen: Render cobra la banda que sale del servidor, y antes salía sin comprimir (Cloudflare
 // comprimía recién hacia el visitante). JSON/HTML/JS bajan ~70-85%.
 app.use(require('compression')({ threshold: 1024 }));
-app.use(express.json({ limit: '8mb' }));
+app.disable('x-powered-by'); app.set('env', 'production');   // production: los errores no devuelven rutas internas del servidor
+app.use((_req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Strict-Transport-Security': 'max-age=31536000' }); next(); });
+// Tamaño máximo según la ruta: solo las que llevan audio, imagen o partidas completas aceptan cuerpos grandes.
+const jsonS = express.json({ limit: '512kb' }), jsonM = express.json({ limit: '3mb' }), jsonL = express.json({ limit: '8mb' });
+app.use((req, res, next) => (/^\/api\/(ingest|overlay\/team-game)$/.test(req.path) ? jsonL
+  : /^\/api\/(register|register-external|me\/update|admin\/message|blueshells\/launch)$/.test(req.path) ? jsonM : jsonS)(req, res, next));
+// Los textos que llegan no pueden traer etiquetas HTML (varias páginas los insertan como HTML). Confesiones y links ya se escapan al mostrarlos.
+app.use((req, _res, next) => { if (req.body && typeof req.body === 'object' && !/^\/api\/(ingest|confessions|links)$/i.test(req.path)) req.body = cleanDeep(req.body, /^\/api\/overlay\//i.test(req.path)); next(); });
 app.use((req,res,next)=>{ res.header('Access-Control-Allow-Origin','*'); res.header('Access-Control-Allow-Headers','Content-Type,Authorization'); res.header('Access-Control-Allow-Methods','GET,POST,OPTIONS'); if(req.method==='OPTIONS') return res.sendStatus(204); next(); });
 
 const wrap = fn => (req,res) => fn(req,res).catch(e => { console.error(e); res.status(500).json({ error:'Error del servidor' }); });
@@ -144,16 +179,22 @@ const sign = u => jwt.sign({ uid: u.id, tv: u.token_version || 0 }, JWT_SECRET, 
 const TEAMS = new Set(['Exilium', 'Tide', 'Zenith', 'Hundred Blossom']);
 const ROLES = new Set(['TOP', 'JUNGLE', 'MID', 'ADC', 'SUPPORT']);   // rol dentro del equipo (puede diferir del de SoloQ)
 // El nombre real de los jugadores solo lo ven los admins: las rutas públicas lo omiten salvo que pida un admin.
-const _admCache = new Map();
-async function reqIsAdmin(req){
-  const uid = await optionalUid(req); if (!uid) return false;
-  const c = _admCache.get(uid); if (c && Date.now() - c.at < 300000) return c.v;
-  let v = false; try { const u = await q1('SELECT is_admin FROM users WHERE id=$1', [uid]); v = !!(u && u.is_admin); } catch {}
-  _admCache.set(uid, { at: Date.now(), v }); return v;
+// Sesión vigente de la org a partir del token: revisa token_version (contraseña cambiada = sesión cerrada) y que la cuenta esté
+// aprobada. Caché de 30 s por usuario, que se borra al cambiar contraseña o permisos (sesDrop).
+const _ses = new Map(), sesDrop = uid => _ses.delete(Number(uid));
+async function tokenUser(t){
+  try {
+    const p = jwt.verify(String(t || ''), JWT_SECRET); if (!p.uid) return null;
+    let c = _ses.get(p.uid);
+    if (!c || Date.now() - c.at > 30000){ c = { at: Date.now(), u: await q1('SELECT token_version, is_admin, org_ok FROM users WHERE id=$1', [p.uid]) }; _ses.set(p.uid, c); }
+    if (!c.u || c.u.org_ok === false || (p.tv || 0) !== (c.u.token_version || 0)) return null;
+    return { uid: p.uid, admin: !!c.u.is_admin };
+  } catch { return null; }
 }
+const bearer = req => { const h = req.headers.authorization || ''; return h.startsWith('Bearer ') ? h.slice(7) : null; };
+async function reqIsAdmin(req){ const t = bearer(req), u = t && await tokenUser(t); return !!(u && u.admin); }
 // Organización = jugadores con cuenta en users (todos los registrados hasta hoy + los que se inscriban por
 // las vías permitidas). Las cuentas externas (ext_users) y los visitantes sin sesión NO son org: no ven lo sensible.
-const _orgCache = new Map();
 // ---- Smurfs: solo la org las ve ----
 // Para visitantes y externos las cuentas smurf no existen: ni en el ranking, ni en estadísticas/récords, ni su ficha
 // (aunque no dijeran de quién son, se podía deducir). SMURF_SET = Riot IDs normalizados (sin espacios, minúsculas).
@@ -183,10 +224,7 @@ function stripSmurfs(x){
   return x;
 }
 async function reqOrg(req){
-  const uid = await optionalUid(req); if (!uid) return false;
-  const c = _orgCache.get(uid); if (c && Date.now() - c.at < 300000) return c.v;
-  let v = false; try { v = !!(await q1('SELECT 1 FROM users WHERE id=$1', [uid])); } catch {}
-  _orgCache.set(uid, { at: Date.now(), v }); return v;
+  return !!(await optionalUid(req));
 }
 // Rutas solo para la org (análisis, encuentros, partidas guardadas). Nunca en la caché compartida de Cloudflare.
 async function orgOnly(req, res, next){
@@ -202,7 +240,9 @@ async function auth(req,res,next){
   try { const { uid, xid, tv } = jwt.verify(t, JWT_SECRET);
     if (xid && !uid) return res.status(403).json({ error:'Esto es solo para jugadores de la organización' });
     const u = await q1('SELECT * FROM users WHERE id=$1', [uid]);
-    if (!u || (tv || 0) !== (u.token_version || 0)) return res.status(401).json({ error:'Sesión inválida' }); req.user = u; next(); }
+    if (!u || (tv || 0) !== (u.token_version || 0)) return res.status(401).json({ error:'Sesión inválida' });
+    if (u.org_ok === false) return res.status(403).json({ error:'Tu cuenta está esperando que un admin de la organización la apruebe' });
+    req.user = u; next(); }
   catch { return res.status(401).json({ error:'Sesión inválida' }); }
 }
 const requireAdmin = (req,res,next) => req.user.is_admin ? next() : res.status(403).json({ error:'Solo admin' });
@@ -228,21 +268,34 @@ function tooMany(req, kind, max, windowMs){
   if (_hits.size > 5000) for (const [kk, v] of _hits) if (!v.length || now - v[v.length - 1] > windowMs) _hits.delete(kk);
   return arr.length > max;
 }
+// ¿Ese Riot ID ya es de otro usuario (main o smurf)? Sin importar mayúsculas ni espacios.
+const RID_SQL = c => `lower(regexp_replace(${c}, '[[:space:]]', '', 'g'))`;
+const ridTaken = (rid, exceptUid = 0) => q1(`SELECT 1 FROM users WHERE ${RID_SQL('riotid')}=$1 AND id<>$2 UNION SELECT 1 FROM smurfs WHERE ${RID_SQL('riotid')}=$1`, [ridNorm(rid), exceptUid]);
+// ¿Esa cuenta está en el roster de un equipo o vinculada como smurf de otro jugador? Entonces solo la asigna un admin.
+const ridReserved = (rid, myRid) => q1(`SELECT 1 FROM team_members WHERE ${RID_SQL('riotid')}=$1 UNION SELECT 1 FROM smurf_links WHERE ${RID_SQL('smurf_riotid')}=$1 AND ${RID_SQL('main_riotid')}<>$2`, [ridNorm(rid), ridNorm(myRid)]);
 // ================= AUTH =================
 app.post('/api/register', wrap(async (req,res) => {
   if (tooMany(req, 'register', 8, 60 * 60000)) return res.status(429).json({ error:'Demasiados registros desde tu conexión. Intenta más tarde.' });
   const b = req.body || {};
   for (const f of ['email','password','nickname','realname','riotid','discord','pos1','pos2','avatar','champ1','champ2','champ3'])
     if (!b[f]) return res.status(400).json({ error:`Falta el campo: ${f}` });
-  if (!/^.+#.+$/.test(b.riotid)) return res.status(400).json({ error:'Riot ID debe ser Nombre#TAG' });
+  b.riotid = String(b.riotid).trim(); b.email = String(b.email).trim();
+  if (!RID_RE.test(b.riotid)) return res.status(400).json({ error:'Riot ID debe ser Nombre#TAG' });
+  if (!EMAIL_RE.test(b.email) || b.email.length > 120) return res.status(400).json({ error:'Email inválido' });
+  if (String(b.password).length < 6) return res.status(400).json({ error:'La contraseña debe tener al menos 6 caracteres' });
+  if (!okAvatar(b.avatar)) return res.status(400).json({ error:'La imagen de perfil no es válida (usa PNG, JPG, WEBP o GIF)' });
+  if (!POS_OK.has(b.pos1) || !POS_OK.has(b.pos2)) return res.status(400).json({ error:'Elige tus posiciones' });
+  if (![b.champ1, b.champ2, b.champ3].every(c => /^[A-Za-z]{2,30}$/.test(String(c)))) return res.status(400).json({ error:'Algún campeón no existe (revisa que esté bien escrito)' });
+  b.nickname = cleanTxt(b.nickname, 30); b.realname = cleanTxt(b.realname, 80); b.discord = cleanTxt(b.discord, 60); b.main = cleanTxt(b.main, 40);
+  if (!b.nickname || !b.realname || !b.discord) return res.status(400).json({ error:'Revisa tu nick, nombre y Discord' });
   const flash = Number(b.flashSlot);
   if (flash !== 1 && flash !== 2) return res.status(400).json({ error:'Indica en qué slot usas el Flash (1 o 2)' });
   if (CHAMP_IDS.length && ![b.champ1,b.champ2,b.champ3].every(c => CHAMP_IDS.includes(c))) return res.status(400).json({ error:'Algún campeón no existe (revisa que esté bien escrito)' });
-  if (await q1('SELECT 1 FROM users WHERE email=$1', [b.email])) return res.status(409).json({ error:'Ese email ya está registrado' });
+  if (await q1('SELECT 1 FROM users WHERE lower(email)=lower($1)', [b.email])) return res.status(409).json({ error:'Ese email ya está registrado' });
   // Evita duplicar una cuenta ya tomada (case-insensitive: "Pancho…" == "pancho…").
-  if (await q1('SELECT 1 FROM users WHERE lower(riotid)=lower($1) UNION SELECT 1 FROM smurfs WHERE lower(riotid)=lower($1)', [b.riotid]))
+  if (await ridTaken(b.riotid))
     return res.status(409).json({ error:'Ese Riot ID ya está registrado por alguien' });
-  if (await q1('SELECT 1 FROM ext_users WHERE email=$1', [b.email])) return res.status(409).json({ error:'Ese email ya está registrado (como externo)' });
+  if (await q1('SELECT 1 FROM ext_users WHERE lower(email)=lower($1)', [b.email])) return res.status(409).json({ error:'Ese email ya está registrado (como externo)' });
   // Inscripción a la organización: ya está cerrada. Solo entran (1) quienes se inscriben en "Los 420" hasta
   // completar 6, o (2) jugadores que ya están inscritos (rosters / roster manual / uLeague) y aún no tienen cuenta.
   const is420 = b.team === ORG_420;
@@ -253,31 +306,15 @@ app.post('/api/register', wrap(async (req,res) => {
     return res.status(403).json({ error:'Las inscripciones a la organización están cerradas. Si ya estabas inscrito, usa el mismo Riot ID con que te inscribieron; si no, regístrate como externo (más abajo).' });
   }
   const team = TEAMS.has(b.team) ? b.team : (is420 ? ORG_420 : null);
+  // Nadie comprueba con Riot que la cuenta sea suya: entra sin permisos (org_ok=false) hasta que un admin la confirme. El admin
+  // nunca se da en el registro.
   const riotid = b.riotid;   // la cuenta principal del jugador (la que se trackea)
   const hash = await bcrypt.hash(b.password, 10);
-  const u = await q1(`INSERT INTO users (email,password_hash,nickname,realname,riotid,main,discord,pos1,pos2,avatar,champ1,champ2,champ3,flash_slot,team,confirmed,is_admin)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,false,$16) RETURNING *`,
-    [b.email, hash, b.nickname, b.realname, riotid, b.main||null, b.discord, b.pos1, b.pos2, b.avatar||null, b.champ1, b.champ2, b.champ3, flash, team, ADMIN_RIDS.has(riotid)]);
+  const u = await q1(`INSERT INTO users (email,password_hash,nickname,realname,riotid,main,discord,pos1,pos2,avatar,champ1,champ2,champ3,flash_slot,team,confirmed,is_admin,org_ok)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,false,false,false) RETURNING *`,
+    [b.email, hash, b.nickname, b.realname, riotid, b.main||null, b.discord, b.pos1, b.pos2, b.avatar||null, b.champ1, b.champ2, b.champ3, flash, team]);
   invalidateAvatars(); RK_USERS.at = 0;   // que su perfil (avatar, nick) aparezca enlazado al tiro en el ranking y en Ranked (antes: "Jugador N" hasta 5-10 min)
-  // El equipo se guarda en team_members (fuente única, multi-equipo). Si eligió uno al registrarse,
-  // lo añade (conserva lo que el admin haya sembrado para esta cuenta).
-  if (team && TEAMS.has(team)) await q('INSERT INTO team_members (riotid, team) VALUES ($1,$2) ON CONFLICT (riotid, team) DO NOTHING', [riotid, team]);
-  // Cuentas smurf opcionales indicadas en el registro.
-  if (Array.isArray(b.smurfs)){
-    const seen = new Set([riotid.toLowerCase()]); let n = 0;
-    for (const raw of b.smurfs){
-      const rid = (raw || '').trim();
-      if (!/^.+#.+$/.test(rid) || seen.has(rid.toLowerCase()) || n >= 8) continue;
-      seen.add(rid.toLowerCase());
-      const dup = await q1('SELECT 1 FROM users WHERE lower(riotid)=lower($1) UNION SELECT 1 FROM smurfs WHERE lower(riotid)=lower($1)', [rid]);
-      if (dup) continue;
-      await q('INSERT INTO smurfs (user_id,riotid) VALUES ($1,$2) ON CONFLICT (riotid) DO NOTHING', [u.id, rid]);
-      // Si esta smurf tenía equipo sembrado, lo mueve a la cuenta canónica (la main) y limpia el de la smurf.
-      await q('INSERT INTO team_members (riotid, team) SELECT $1, team FROM team_members WHERE lower(riotid)=lower($2) ON CONFLICT (riotid, team) DO NOTHING', [riotid, rid]);
-      await q('DELETE FROM team_members WHERE lower(riotid)=lower($1)', [rid]);
-      n++;
-    }
-  }
+  // Equipo y smurfs: se agregan después de que un admin apruebe la cuenta (si no, bastaría registrarse para tomar las de otro).
   res.json({ token: sign(u), user: publicUser(u) });
 }));
 
@@ -335,6 +372,7 @@ app.post('/api/reset', wrap(async (req, res) => {
   const acc = await q1(`UPDATE ${table} SET password_hash=$2, token_version=coalesce(token_version,0)+1 WHERE id=$1 RETURNING *`, [r.account_id, await bcrypt.hash(pass, 10)]);
   await q(`UPDATE password_resets SET used_at=now() WHERE kind=$1 AND account_id=$2 AND used_at IS NULL`, [r.kind, r.account_id]);
   if (!acc) return res.status(400).json({ error:'La cuenta ya no existe' });
+  if (r.kind === 'u') sesDrop(acc.id);
   res.json(r.kind === 'u' ? { token: sign(acc), user: publicUser(acc) } : { token: signExt(acc), user: publicExt(acc) });
 }));
 // Registro de EXTERNOS (fuera de la organización): Riot ID obligatorio; universidad (o "sin universidad"),
@@ -343,15 +381,15 @@ app.post('/api/register-external', wrap(async (req,res) => {
   if (tooMany(req, 'register', 8, 60 * 60000)) return res.status(429).json({ error:'Demasiados registros desde tu conexión. Intenta más tarde.' });
   const b = req.body || {};
   const email = String(b.email || '').trim().toLowerCase(), riotid = String(b.riotid || '').trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error:'Email inválido' });
+  if (!EMAIL_RE.test(email) || email.length > 120) return res.status(400).json({ error:'Email inválido' });
   if (String(b.password || '').length < 6) return res.status(400).json({ error:'La contraseña debe tener al menos 6 caracteres' });
-  if (!/^.+#.+$/.test(riotid)) return res.status(400).json({ error:'Tu nick de LoL debe ser Nombre#TAG' });
-  const uni = String(b.university || '').trim().slice(0, 80);
+  if (!RID_RE.test(riotid)) return res.status(400).json({ error:'Tu nick de LoL debe ser Nombre#TAG' });
+  const uni = cleanTxt(b.university, 80);
   if (!uni) return res.status(400).json({ error:'Indica tu universidad (o marca que no eres de universidad)' });
-  const avatar = b.avatar && String(b.avatar).startsWith('data:image/') && String(b.avatar).length < 400000 ? String(b.avatar) : null;
+  const avatar = okAvatar(b.avatar) ? b.avatar : null;
   if (await q1('SELECT 1 FROM users WHERE lower(email)=$1 UNION SELECT 1 FROM ext_users WHERE lower(email)=$1', [email])) return res.status(409).json({ error:'Ese email ya está registrado' });
   const x = await q1(`INSERT INTO ext_users (email, password_hash, riotid, nickname, realname, university, avatar) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [email, await bcrypt.hash(String(b.password), 10), riotid, riotid.split('#')[0].trim(), String(b.realname || '').trim().slice(0, 80) || null, uni, avatar]);
+    [email, await bcrypt.hash(String(b.password), 10), riotid, riotid.split('#')[0].trim(), cleanTxt(b.realname, 80) || null, uni, avatar]);
   RK_USERS.at = 0;   // su nombre aparece al tiro en Ranked
   res.json({ token: signExt(x), user: publicExt(x) });
 }));
@@ -369,11 +407,22 @@ app.get('/api/me', wrap(async (req,res) => {
 // Editar el propio perfil (los datos del registro). password opcional (en blanco = sin cambio).
 app.post('/api/me/update', auth, wrap(async (req,res) => {
   const b = req.body || {};
-  if (b.riotid !== undefined && !/^.+#.+$/.test(b.riotid)) return res.status(400).json({ error:'Riot ID debe ser Nombre#TAG' });
-  if (b.riotid !== undefined && b.riotid.toLowerCase() !== (req.user.riotid||'').toLowerCase()
-      && await q1('SELECT 1 FROM users WHERE lower(riotid)=lower($1) AND id<>$2 UNION SELECT 1 FROM smurfs WHERE lower(riotid)=lower($1)', [b.riotid, req.user.id]))
-    return res.status(409).json({ error:'Ese Riot ID ya está tomado' });
-  if (b.email){ const other = await q1('SELECT id FROM users WHERE email=$1 AND id<>$2', [b.email, req.user.id]); if (other) return res.status(409).json({ error:'Ese email ya está en uso' }); }
+  if (b.riotid !== undefined){
+    if (ridNorm(b.riotid) === ridNorm(req.user.riotid)) b.riotid = req.user.riotid;   // la misma cuenta: se conserva como está
+    else {
+      b.riotid = String(b.riotid).trim();
+      if (!RID_RE.test(b.riotid)) return res.status(400).json({ error:'Riot ID debe ser Nombre#TAG' });
+      if (await ridTaken(b.riotid, req.user.id)) return res.status(409).json({ error:'Ese Riot ID ya está tomado' });
+      if (await ridReserved(b.riotid, req.user.riotid)) return res.status(409).json({ error:'Esa cuenta está en el roster de un equipo o es de otro jugador. Pídele a un admin que la asigne.' });
+    }
+  }
+  for (const [f, n] of [['nickname', 30], ['realname', 80], ['discord', 60], ['main', 40]]) if (b[f] !== undefined) b[f] = cleanTxt(b[f], n);
+  if (b.nickname !== undefined && !b.nickname) return res.status(400).json({ error:'Escribe tu nick' });
+  if (b.avatar && b.avatar !== req.user.avatar && !okAvatar(b.avatar)) return res.status(400).json({ error:'La imagen de perfil no es válida (usa PNG, JPG, WEBP o GIF)' });
+  if ([b.pos1, b.pos2].some(p => p && !POS_OK.has(p))) return res.status(400).json({ error:'Posición inválida' });
+  if ([b.champ1, b.champ2, b.champ3].some(c => c && !/^[A-Za-z]{2,30}$/.test(String(c)))) return res.status(400).json({ error:'Algún campeón no existe (revisa que esté bien escrito)' });
+  if (b.email){ b.email = String(b.email).trim(); if (!EMAIL_RE.test(b.email) || b.email.length > 120) return res.status(400).json({ error:'Email inválido' });
+    const other = await q1('SELECT id FROM users WHERE lower(email)=lower($1) AND id<>$2', [b.email, req.user.id]); if (other) return res.status(409).json({ error:'Ese email ya está en uso' }); }
   if (CHAMP_IDS.length && [b.champ1,b.champ2,b.champ3].some(c => c !== undefined && c && !CHAMP_IDS.includes(c)))
     return res.status(400).json({ error:'Algún campeón no existe (revisa que esté bien escrito)' });
   const sets = [], vals = []; let i = 1;
@@ -389,13 +438,15 @@ app.post('/api/me/update', auth, wrap(async (req,res) => {
     || (b.flashSlot !== undefined && Number(b.flashSlot) !== req.user.flash_slot);
   if (changedVerif){ sets.push(`confirmed=$${i++}`); vals.push(false); }
   if (b.password){ if (String(b.password).length < 6) return res.status(400).json({ error:'La contraseña debe tener al menos 6 caracteres' });
-    sets.push(`password_hash=$${i++}`); vals.push(await bcrypt.hash(b.password, 10)); }
+    sets.push(`password_hash=$${i++}`); vals.push(await bcrypt.hash(String(b.password), 10));
+    sets.push('token_version=coalesce(token_version,0)+1'); }   // cierra las demás sesiones abiertas
   if (!sets.length) return res.json({ user: publicUser(req.user) });
   vals.push(req.user.id);
   const u = await q1(`UPDATE users SET ${sets.join(',')} WHERE id=$${i} RETURNING *`, vals);
   // Nota: los equipos ahora los administra el staff (multi-equipo en team_members); no se tocan aquí.
   invalidateAvatars();   // refresca el ranking público si cambió avatar/nick/pos/champs
-  res.json({ user: publicUser(u) });
+  sesDrop(u.id);
+  res.json({ user: publicUser(u), token: b.password ? sign(u) : undefined });   // con contraseña nueva: esta sesión sigue con un token nuevo
 }));
 
 // Avatares públicos (para el ranking y los popups del sitio). Sin auth: el leaderboard es público.
@@ -410,7 +461,7 @@ const AVATARS_TTL = 10 * 60 * 1000;
 app.get('/api/avatars', wrap(async (req,res) => {
   res.set('Cache-Control', 'public, max-age=600');   // avatares cambian muy poco
   if (AVATARS_CACHE.data && Date.now() - AVATARS_CACHE.at < AVATARS_TTL) return res.json(await avatarsFor(req, AVATARS_CACHE.data));
-  const users = await q('SELECT id, riotid, nickname, avatar, pos1, pos2, main, champ1, champ2, champ3, flash_slot FROM users');
+  const users = await q('SELECT id, riotid, nickname, avatar, pos1, pos2, main, champ1, champ2, champ3, flash_slot FROM users WHERE coalesce(org_ok, true)');
   const smurfs = await q('SELECT user_id, riotid FROM smurfs ORDER BY id');
   const byUser = {}; smurfs.forEach(s => { (byUser[s.user_id] = byUser[s.user_id] || []).push(s.riotid); });
   const out = [];
@@ -746,8 +797,7 @@ app.get('/api/soloboom/live', wrap(async (req, res) => {
 app.post('/api/admin/soloboom/import', express.text({ type: '*/*', limit: '2mb' }), wrap(async (req, res) => {
   res.set('Access-Control-Allow-Origin', 'https://aurea.gg');
   let b; try { b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; } catch { return res.status(400).json({ error: 'JSON inválido' }); }
-  let uid = null; try { uid = jwt.verify(String(b.token || ''), JWT_SECRET).uid; } catch {}
-  const u = uid ? await q1('SELECT is_admin FROM users WHERE id=$1', [uid]) : null; if (!u || !u.is_admin) return res.status(403).json({ error: 'Solo admin' });
+  const u = await tokenUser(b && b.token); if (!u || !u.admin) return res.status(403).json({ error: 'Solo admin' });
   const server = String(b.server || 'LAS').toUpperCase().slice(0, 5), rows = Array.isArray(b.rows) ? b.rows.slice(0, 1000) : [];
   if (!rows.length) return res.status(400).json({ error: 'Sin filas' });
   const key = r => String(r || '').toLowerCase().replace(/\s+/g, ''), cl = v => v ? String(v).trim().slice(0, 60) : null;
@@ -827,9 +877,7 @@ const BET_ID = 'dia_krok_petu';   // carrera a Diamante (id nuevo => votos reini
 const BET_CHOICES = new Set(['krok', 'petu']);
 // Lee el uid del token si viene (sin obligar a estar logueado), para devolver el voto propio.
 async function optionalUid(req){
-  const h = req.headers.authorization || ''; const t = h.startsWith('Bearer ') ? h.slice(7) : null;
-  if (!t) return null;
-  try { return jwt.verify(t, JWT_SECRET).uid; } catch { return null; }
+  const t = bearer(req), u = t && await tokenUser(t); return u ? u.uid : null;
 }
 async function betTally(uid){
   const rows = await q('SELECT choice, count(*)::int c FROM bet_votes WHERE bet_id=$1 GROUP BY choice', [BET_ID]);
@@ -877,11 +925,10 @@ app.get('/api/me/smurfs', auth, wrap(async (req,res) =>
   res.json(await q('SELECT id, riotid FROM smurfs WHERE user_id=$1 ORDER BY id', [req.user.id]))));
 app.post('/api/me/smurfs', auth, wrap(async (req,res) => {
   const riotid = ((req.body && req.body.riotid) || '').trim();
-  if (!/^.+#.+$/.test(riotid)) return res.status(400).json({ error:'Riot ID debe ser Nombre#TAG' });
-  if (riotid.toLowerCase() === (req.user.riotid || '').toLowerCase()) return res.status(400).json({ error:'Esa ya es tu cuenta principal' });
-  const dupUser = await q1('SELECT 1 FROM users WHERE lower(riotid)=lower($1)', [riotid]);
-  const dupSmurf = await q1('SELECT 1 FROM smurfs WHERE lower(riotid)=lower($1)', [riotid]);
-  if (dupUser || dupSmurf) return res.status(400).json({ error:'Esa cuenta ya está registrada' });
+  if (!RID_RE.test(riotid)) return res.status(400).json({ error:'Riot ID debe ser Nombre#TAG' });
+  if (ridNorm(riotid) === ridNorm(req.user.riotid)) return res.status(400).json({ error:'Esa ya es tu cuenta principal' });
+  if (await ridTaken(riotid)) return res.status(400).json({ error:'Esa cuenta ya está registrada' });
+  if (!req.user.is_admin && await ridReserved(riotid, req.user.riotid)) return res.status(409).json({ error:'Esa cuenta está en el roster de un equipo o es de otro jugador. Pídele a un admin que la asigne.' });
   const c = await q1('SELECT COUNT(*)::int c FROM smurfs WHERE user_id=$1', [req.user.id]);
   if (c.c >= 8) return res.status(400).json({ error:'Máximo 8 cuentas smurf' });
   await q('INSERT INTO smurfs (user_id,riotid) VALUES ($1,$2)', [req.user.id, riotid]);
@@ -1336,6 +1383,7 @@ app.get('/api/overlay/ranking', wrap(async (req, res) => {
   res.json(OV_RANK.data);
 }));
 app.post('/api/overlay/report', wrap(async (req,res) => {
+  if (tooMany(req, 'ovrep', 200, 10 * 60000)) return res.status(429).json({ error:'Demasiados reportes' });
   const b = req.body || {};
   const riotid = (b.riotid || '').trim();
   if (!/^.+#.+$/.test(riotid)) return res.status(400).json({ error:'riotid inválido' });
@@ -1343,7 +1391,7 @@ app.post('/api/overlay/report', wrap(async (req,res) => {
   if (REPORT_SECRET) allowed = b.secret === REPORT_SECRET;
   else allowed = !!(await q1('SELECT 1 FROM users WHERE riotid=$1 UNION SELECT 1 FROM roster WHERE riotid=$1 UNION SELECT 1 FROM smurfs WHERE riotid=$1', [riotid]));
   if (!allowed) return res.status(403).json({ error:'no autorizado' });
-  const entry = (b.entry && typeof b.entry === 'object') ? b.entry : null;
+  const entry = cleanEntry(b.entry);
   await q(`INSERT INTO overlay_reports (riotid,entry,in_game,updated_at) VALUES ($1,$2::jsonb,$3,now())
            ON CONFLICT (riotid) DO UPDATE SET entry=$2::jsonb, in_game=$3, updated_at=now()`,
     [riotid, JSON.stringify(entry), !!b.inGame]);
@@ -1386,8 +1434,9 @@ async function rkMapGamePlayers(teams, g){
 // esperar al próximo ciclo. Los DATOS siguen saliendo de la API de Riot (el overlay no puede inventar una partida).
 let RUNNER_WAKE = null;   // lo define el runner embebido: despierta el próximo ciclo antes de tiempo
 app.post('/api/overlay/game-ended', wrap(async (req, res) => {
+  if (tooMany(req, 'ovend', 40, 10 * 60000)) return res.status(429).json({ error: 'Demasiados avisos' });
   const b = req.body || {}, riotid = String(b.riotid || '').trim(), gameId = String(b.gameId || '').replace(/\D/g, '').slice(0, 20);
-  if (!/^.+#.+$/.test(riotid) || !gameId) return res.status(400).json({ error: 'datos inválidos' });
+  if (!/^.+#.+$/.test(riotid) || !/^\d{8,13}$/.test(gameId)) return res.status(400).json({ error: 'datos inválidos' });
   if (Number(b.queueId) !== 420) return res.json({ ok: true, ignored: 'no es SoloQ' });
   if (REPORT_SECRET && b.secret !== REPORT_SECRET) return res.status(403).json({ error: 'no autorizado' });
   const k = ovNrk(riotid);
@@ -1399,8 +1448,10 @@ app.post('/api/overlay/game-ended', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 app.post('/api/overlay/ranked-result', wrap(async (req, res) => {
+  if (tooMany(req, 'ovres', 60, 10 * 60000)) return res.status(429).json({ error: 'Demasiados envíos' });
   const b = req.body || {}, g = b.game || {}, riotid = String(b.riotid || '').trim();
   if (!/^.+#.+$/.test(riotid) || !Array.isArray(g.players) || !g.players.length || g.players.length > 12) return res.status(400).json({ error: 'datos inválidos' });
+  g.players = g.players.filter(p => p && typeof p === 'object').map(p => ({ ...p, rid: String(p.rid || '').slice(0, 40), teamId: Number(p.teamId) === 200 ? 200 : 100 }));
   if (REPORT_SECRET && b.secret !== REPORT_SECRET) return res.status(403).json({ error: 'no autorizado' });
   await rkInit();
   const gameId = String(g.gameId || '').replace(/\D/g, '').slice(0, 20);
@@ -1524,7 +1575,7 @@ function tgNormGame(h){
     'perk0','perk1','perk2','perk3','perk4','perk5','perkPrimaryStyle','perkSubStyle','statPerk0','statPerk1','statPerk2','item0','item1','item2','item3','item4','item5','item6'];
   return { gameId: String(h.gameId), creation: h.gameCreation, duration: h.gameDuration, mode: h.gameMode, version: h.gameVersion,
     teams: (h.teams || []).map(t => ({ teamId: t.teamId, win: t.win === 'Win' || t.win === true, towers: t.towerKills, inhibs: t.inhibitorKills, dragons: t.dragonKills, barons: t.baronKills, heralds: t.riftHeraldKills, bans: (t.bans || []).map(b => b.championId) })),
-    players: (h.participants || []).map(p => { const pl = ids[p.participantId] || {}, st = {}; KEEP.forEach(k => { if (p.stats && p.stats[k] !== undefined) st[k] = p.stats[k]; });
+    players: (h.participants || []).map(p => { const pl = ids[p.participantId] || {}, st = {}; KEEP.forEach(k => { const v = p.stats && p.stats[k]; if (typeof v === 'number' || typeof v === 'boolean') st[k] = v; });
       return { pid: p.participantId, teamId: p.teamId, rid: pl.gameName ? pl.gameName + '#' + pl.tagLine : (pl.summonerName || ''), championId: p.championId, spells: [p.spell1Id, p.spell2Id], st }; }) };
 }
 // Overlay: partidas pedidas por un capitán en las que este jugador estuvo (para que suba la partida completa).
@@ -1535,6 +1586,7 @@ app.get('/api/overlay/team-requests', wrap(async (req, res) => {
   res.json(rows.filter(r => ((r.summary && r.summary.players) || []).some(p => nrSmurf(p.rid) === k)).map(r => r.game_id).slice(0, 5));
 }));
 app.post('/api/overlay/team-game', wrap(async (req, res) => {
+  if (tooMany(req, 'ovteam', 40, 10 * 60000)) return res.status(429).json({ error: 'Demasiados envíos' });
   const b = req.body || {}, k = nrSmurf(b.riotid || ''), gameId = String(b.gameId || '').replace(/\D/g, '').slice(0, 20);
   if (!k.includes('#') || !gameId || !b.game || typeof b.game !== 'object') return res.status(400).json({ error: 'datos inválidos' });
   const rows = await q("SELECT id, summary FROM team_games WHERE game_id=$1 AND (status='requested' OR (status='pending' AND data IS NULL))", [gameId]);
@@ -1845,7 +1897,7 @@ app.post('/api/blueshells/:id/cumplido', auth, wrap(async (req,res) => {
 app.post('/api/tickets', auth, wrap(async (req,res) => {
   const { asunto, mensaje } = req.body || {};
   if (!asunto || !mensaje) return res.status(400).json({ error:'Falta asunto o mensaje' });
-  await q('INSERT INTO tickets (user_id,asunto,mensaje) VALUES ($1,$2,$3)', [req.user.id, asunto, mensaje]);
+  await q('INSERT INTO tickets (user_id,asunto,mensaje) VALUES ($1,$2,$3)', [req.user.id, String(asunto).slice(0, 150), String(mensaje).slice(0, 4000)]);
   res.json({ ok:true });
 }));
 app.get('/api/tickets/mine', auth, wrap(async (req,res) => res.json(await q('SELECT * FROM tickets WHERE user_id=$1 ORDER BY id DESC', [req.user.id]))));
@@ -1853,7 +1905,7 @@ app.get('/api/tickets/mine', auth, wrap(async (req,res) => res.json(await q('SEL
 // ================= VERIFICACIONES =================
 app.post('/api/verifications', auth, wrap(async (req,res) => {
   const { castigo } = req.body || {};
-  if (!castigo) return res.status(400).json({ error:'Falta castigo' });
+  if (!SHELLS.some(s => s.name === castigo)) return res.status(400).json({ error:'Falta castigo' });
   await q('INSERT INTO verifications (user_id,castigo) VALUES ($1,$2)', [req.user.id, castigo]);
   res.json({ ok:true });
 }));
@@ -1925,7 +1977,8 @@ app.post('/api/admin/confirm', auth, requireAdmin, wrap(async (req,res) => {
   const id = Number(req.body && req.body.userId);
   const u = id && await q1('SELECT id FROM users WHERE id=$1', [id]);
   if (!u) return res.status(400).json({ error:'Usuario inválido' });
-  await q('UPDATE users SET confirmed = true WHERE id=$1', [id]);
+  await q('UPDATE users SET confirmed = true, org_ok = true WHERE id=$1', [id]);   // confirmar también da acceso a la org
+  sesDrop(id); invalidateAvatars(); RK_USERS.at = 0;
   res.json({ ok:true });
 }));
 
@@ -2126,6 +2179,7 @@ app.post('/api/admin/set-admin', auth, requireAdmin, wrap(async (req,res) => {
   if (!u) return res.status(400).json({ error:'Ese jugador no tiene cuenta registrada' });
   if (!makeAdmin && u.id === req.user.id) return res.status(400).json({ error:'No puedes quitarte el admin a ti mismo' });
   await q('UPDATE users SET is_admin=$1 WHERE id=$2', [makeAdmin, u.id]);
+  sesDrop(u.id); RK_USERS.at = 0;
   res.json({ ok:true, isAdmin: makeAdmin });
 }));
 
@@ -2138,8 +2192,9 @@ app.post('/api/admin/reset-password', auth, requireAdmin, wrap(async (req,res) =
   // sin importar mayúsculas ni espacios ("Henry Miller #379" == "henrymiller#379"), y también desde una smurf
   const u = await userByAnyRid(riotid, 'u.id, u.email, u.nickname');
   if (!u) return res.status(400).json({ error:'Ese jugador no tiene cuenta registrada' });
-  const temp = Math.random().toString(36).slice(2, 6) + Math.random().toString(36).slice(2, 6);
-  await q('UPDATE users SET password_hash=$1 WHERE id=$2', [await bcrypt.hash(temp, 10), u.id]);
+  const temp = crypto.randomBytes(5).toString('hex');
+  await q('UPDATE users SET password_hash=$1, token_version=coalesce(token_version,0)+1 WHERE id=$2', [await bcrypt.hash(temp, 10), u.id]);   // y cierra sus sesiones abiertas
+  sesDrop(u.id);
   for (const k of [..._hits.keys()]) if (k.startsWith('login|')) _hits.delete(k);   // y que pueda entrar al tiro
   res.json({ ok:true, email: u.email, nickname: u.nickname, password: temp });
 }));
@@ -2155,8 +2210,11 @@ app.post('/api/admin/login-unlock', auth, requireAdmin, wrap(async (req,res) => 
 app.post('/api/admin/player/remove', auth, requireAdmin, wrap(async (req,res) => {
   const riotid = ((req.body && req.body.riotid) || '').trim();
   if (!riotid) return res.status(400).json({ error:'Falta riotid' });
-  if (ADMIN_RIDS.has(riotid)) return res.status(400).json({ error:'No se puede eliminar a un administrador' });
-  const u = await q1('SELECT id FROM users WHERE riotid=$1', [riotid]);
+  const u = await q1('SELECT id, is_admin, org_ok FROM users WHERE riotid=$1', [riotid]);
+  if (u && u.is_admin) return res.status(400).json({ error:'No se puede eliminar a un administrador' });
+  if (u) sesDrop(u.id);
+  // registro que nunca se aprobó: se borra solo esa cuenta web (el jugador real de ese Riot ID sigue en el ranking)
+  if (u && u.org_ok === false){ await q('DELETE FROM users WHERE id=$1', [u.id]); return res.json({ ok:true, pending:true }); }
   if (u){
     await q('DELETE FROM events        WHERE user_id=$1', [u.id]);
     await q('DELETE FROM shells        WHERE owner_id=$1', [u.id]);
@@ -3950,7 +4008,7 @@ setInterval(() => { if (RK.armed && !RK.stopped) rkTick(); }, 1000);
 // ---- Modo prueba (solo el superadmin): 9 jugadores ficticios (ids negativos) que el superadmin maneja como
 // si fuera cada uno, para probar cola, aceptar, draft y votación sin juntar a 10 personas. Una sala con
 // algún ficticio queda marcada como `sim`: no se guarda en la base ni cambia PL, MMR o faltas.
-const RK_SUPER = 'sionantisionista#sas', RK_BOTS = [-1, -2, -3, -4, -5, -6, -7, -8, -9];
+const RK_BOTS = [-1, -2, -3, -4, -5, -6, -7, -8, -9];
 // Ranked abierto a todos: un usuario externo (cuenta creada fuera de la org) juega con el id RK_EXT + su id de ext_users.
 const RK_EXT = 1000000;
 async function rkExtUser(xid, tv){
@@ -3970,19 +4028,19 @@ async function rkAuth(req, res, next){
 async function rkOptionalUid(req){
   const h = req.headers.authorization || ''; const t = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!t) return null;
-  try { const p = jwt.verify(t, JWT_SECRET); if (p.uid) return p.uid; if (p.xid){ const u = await rkExtUser(p.xid, p.tv); return u ? u.id : null; } } catch {}
+  try { const p = jwt.verify(t, JWT_SECRET); if (p.uid) return optionalUid(req); if (p.xid){ const u = await rkExtUser(p.xid, p.tv); return u ? u.id : null; } } catch {}
   return null;
 }
-const rkIsSuper = rid => String(rid || '').trim().toLowerCase() === RK_SUPER;
+const rkIsSuper = uid => uid === SUPER_ID;
 const rkBotUser = uid => ({ nick: 'Bot ' + (-uid), rid: 'Bot ' + (-uid) + '#TEST', admin: false });
 // Tras `auth`: si el superadmin manda `as` con un ficticio, la acción se ejecuta como ese jugador.
 function rkImp(req, res, next){
   const as = Number(req.body && req.body.as);
-  if (RK_BOTS.includes(as) && rkIsSuper(req.user.riotid)) req.user = { id: as, riotid: rkBotUser(as).rid, is_admin: false };
+  if (RK_BOTS.includes(as) && rkIsSuper(req.user.id)) req.user = { id: as, riotid: rkBotUser(as).rid, is_admin: false };
   next();
 }
 app.post('/api/ranked/admin/sim', auth, wrap(async (req, res) => {
-  if (!rkIsSuper(req.user.riotid)) return res.status(403).json({ error: 'Solo superadmin' });
+  if (!rkIsSuper(req.user.id)) return res.status(403).json({ error: 'Solo superadmin' });
   await rkInit(); const act = req.body && req.body.action, now = Date.now();
   if (act === 'fill'){
     RK_BOTS.forEach((b, i) => { const p = rkPlayer(b);
@@ -4072,7 +4130,7 @@ async function rkMatchView(m, uid){
 app.get('/api/ranked/state', wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store'); await rkTick();
   const real = await rkOptionalUid(req); let uid = real, sup = false;
-  if (real){ const ru = (await rkUsers()).get(real), as = Number(req.query.as); sup = !!ru && rkIsSuper(ru.rid); if (sup && RK_BOTS.includes(as)) uid = as; }
+  if (real){ const ru = (await rkUsers()).get(real), as = Number(req.query.as); sup = !!ru && rkIsSuper(real); if (sup && RK_BOTS.includes(as)) uid = as; }
   const out = { now: Date.now(), size: RK_SIZE, queue: { count: RK.queue.size }, me: null, pending: null, match: null, last: null };
   if (uid){
     const users = await rkUsers(), u = users.get(uid) || { nick: '', rid: '', admin: false }, p = rkPlayer(uid);
@@ -5004,7 +5062,7 @@ function startEmbeddedRunner(){
   const writeRoster = async () => {
     // Cuentas a trackear: mains de jugadores REGISTRADOS + sus smurfs + roster manual (admin).
     try {
-      const us   = await q("SELECT riotid FROM users  WHERE coalesce(riotid,'')<>''");
+      const us   = await q("SELECT riotid FROM users  WHERE coalesce(riotid,'')<>'' AND coalesce(org_ok, true)");
       const rows = await q('SELECT riotid FROM roster ORDER BY created_at');
       const sm   = await q('SELECT riotid FROM smurfs ORDER BY id');
       const all  = [...new Set([...us.map(r=>r.riotid), ...rows.map(r=>r.riotid), ...sm.map(r=>r.riotid)])];
@@ -5277,6 +5335,9 @@ app.post('/api/preinscripcion', wrap(async (req, res) => {
   const startMonth = MONTHS.filter(m => picked.has(m)).join(',') || null;
   if (!startMonth) return res.status(400).json({ error: 'Elige al menos un mes para el inicio' });
   if (org && !extendUc) return res.status(400).json({ error: 'Responde si extenderías la invitación a la comunidad UC' });
+  // corregir una preinscripción: solo desde la misma conexión o con la sesión del jugador (antes bastaba saber el correo)
+  const prev = await q1('SELECT ip, org_user_id FROM preinscriptions WHERE email=$1', [email]);
+  if (prev && prev.ip !== ip && !(meUser && prev.org_user_id === meUser.id)) return res.status(409).json({ error: 'Ese correo ya está preinscrito. Para corregirla, hazlo desde la misma conexión o escríbele a un admin.' });
   await q(`INSERT INTO preinscriptions (email, name, discord, faculty, career, interest, account_way, fee, role, riotid, peak_rank, source, comments, contact_ok, ip, org_member, org_user_id, extend_uc, start_month, university)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
            ON CONFLICT (email) DO UPDATE SET name=$2, discord=$3, faculty=$4, career=$5, interest=$6, account_way=$7, fee=$8, role=$9, riotid=$10,
@@ -5328,8 +5389,10 @@ app.post('/api/admin/preinscripciones/:id/delete', auth, requireAdmin, wrap(asyn
 
 // Cuentas de prueba (solo superadmin), con su propia API key: ver track.js
 // identidad de quien llama (para "una cuenta por persona"): uid = jugador de la org, xid = usuario externo
-const reqIdentity = req => { const h = req.headers.authorization || ''; const t = h.startsWith('Bearer ') ? h.slice(7) : null;
-  if (!t) return {}; try { const p = jwt.verify(t, JWT_SECRET); return { uid: p.uid || null, xid: p.xid || null }; } catch { return {}; } };
+async function reqIdentity(req){
+  const id = await rkOptionalUid(req); if (!id) return {};
+  return id > RK_EXT ? { uid: null, xid: id - RK_EXT } : { uid: id, xid: null };
+}
 require('./track')(app, { q, q1, wrap, auth, isSuper: rkIsSuper, reqIdentity, reqIsAdmin, tooMany });
 
 init()

@@ -218,6 +218,7 @@
       if (d.password) body.password = d.password;
       try {
         const res = await SQC.api('/me/update', { method:'POST', body });
+        if (res.token) SQC.setToken(res.token);   // contraseña nueva: las demás sesiones se cierran, esta sigue
         SQC.paintNav(res.user);   // refresca la píldora (nombre/avatar) y el caché
         msg.className = 'msg ok'; msg.textContent = 'Cambios guardados.';
       } catch (err){ msg.className = 'msg err'; msg.textContent = err.message; }
