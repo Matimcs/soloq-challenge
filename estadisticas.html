@@ -715,11 +715,11 @@
     function drawHist(){
       const q = norm(SBQ.trim());
       const gl = d.list.filter(g => (SBF === 'all' || (SBF === 'vs' ? g.enemies.length : g.allies.length))
-        && (!q || [...g.org.map(p => p.nick), ...g.allies.flatMap(p => [p.name, p.rid]), ...g.enemies.flatMap(p => [p.name, p.rid])].some(x => norm(x).includes(q))));
+        && (!q || [...g.org.map(p => p.nick), ...(g.rivals || []).map(p => p.nick), ...g.allies.flatMap(p => [p.name, p.rid]), ...g.enemies.flatMap(p => [p.name, p.rid])].some(x => norm(x).includes(q))));
       $('sb-hn').textContent = gl.length;
       $('sb-hist').innerHTML = gl.map(g => `<div class="sb-g ${g.orgWin ? 'w' : g.mitig ? 'mit' : ''}"><i></i><div class="in">
           <span class="res" ${g.mitig ? 'title="0 LP (compañero AFK o partida terminada por conducta disruptiva): no cuenta como derrota"' : ''}>${g.orgWin ? 'Victoria' : g.mitig ? 'Derrota mitigada' : 'Derrota'}</span>
-          ${side('Org', g.org, false)}${side('Con', g.allies, true)}${side('Contra', g.enemies, true)}
+          ${side('Org', g.org, false)}${side('Con', g.allies, true)}${side('Contra', g.enemies, true)}${side(g.enemies.length ? 'y de la org' : 'Contra (org)', g.rivals || [], false)}
           <span class="meta">${fdate(g.end)} · ${Math.round((g.dur || 0) / 60)} min · <a href="https://www.leagueofgraphs.com/match/las/${String(g.id).split('_')[1]}" target="_blank" rel="noopener">Ver ↗</a></span>
         </div></div>`).join('') || `<div class="empty">${q ? 'Ninguna partida con ese jugador.' : 'Sin partidas en este filtro.'}</div>`;
     }

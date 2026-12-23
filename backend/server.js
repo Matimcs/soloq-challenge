@@ -832,25 +832,27 @@ app.get('/api/soloboom/stats', orgOnly, wrap(async (req, res) => {
   const games = new Map();
   for (const x of rows){
     let g = games.get(x.match_id);
-    if (!g){ g = { id: x.match_id, end: +x.game_end, dur: x.duration, org: new Map(), sb: new Map(), mitig: false }; games.set(x.match_id, g); }
-    if (x.o_nolp && !x.o_win) g.mitig = true;   // derrota mitigada (0 LP): se muestra, pero no cuenta
+    if (!g){ g = { id: x.match_id, end: +x.game_end, dur: x.duration, org: new Map(), sb: new Map(), mitig: new Set() }; games.set(x.match_id, g); }
+    if (x.o_nolp && !x.o_win) g.mitig.add(x.o_team);   // derrota mitigada (0 LP): se muestra, pero no cuenta
     g.org.set(nr(x.o_rid), { nick: nick[nr(x.o_rid)] || String(x.o_rid || '').split('#')[0], champ: x.o_champ, k: x.o_k, d: x.o_d, a: x.o_a, team: x.o_team, win: x.o_win });
     const sk = nr(x.s_rid); g.sb.set(sk, { name: (sbName[sk] || {}).n || String(x.s_rid || '').split('#')[0], slug: (sbName[sk] || {}).s || null, rid: x.s_rid, champ: x.s_champ, k: x.s_k, d: x.s_d, a: x.s_a, team: x.s_team });
   }
   const vs = { w: 0, l: 0 }, with_ = { w: 0, l: 0 }, byOrg = {}, bySb = {}, list = [];
-  for (const g of games.values()){
-    const org = [...g.org.values()], sb = [...g.sb.values()], orgTeam = org[0].team, orgWin = !!org[0].win;
+  // Si hay gente de la org en los DOS equipos, la partida sale una vez por lado: cada quien con su resultado y sus aliados/rivales reales.
+  for (const g of games.values()) for (const orgTeam of new Set([...g.org.values()].map(p => p.team))){
+    const all = [...g.org.values()], org = all.filter(p => p.team === orgTeam), rivals = all.filter(p => p.team !== orgTeam);
+    const sb = [...g.sb.values()], orgWin = !!org[0].win;
     const enemies = sb.filter(p => p.team !== orgTeam), allies = sb.filter(p => p.team === orgTeam);
-    if (g.mitig){ list.push({ id: g.id, end: g.end, dur: g.dur, orgWin: false, mitig: true, org, enemies, allies }); continue; }
+    if (g.mitig.has(orgTeam)){ list.push({ id: g.id, end: g.end, dur: g.dur, orgWin: false, mitig: true, org, rivals, enemies, allies }); continue; }
     if (enemies.length){ orgWin ? vs.w++ : vs.l++; }
     if (allies.length){ orgWin ? with_.w++ : with_.l++; }
     new Set(org.map(p => p.nick)).forEach(n => { const b = byOrg[n] = byOrg[n] || { nick: n, vw: 0, vl: 0, ww: 0, wl: 0 };
       if (enemies.length){ orgWin ? b.vw++ : b.vl++; } if (allies.length){ orgWin ? b.ww++ : b.wl++; } });
     sb.forEach(p => { const b = bySb[p.rid] = bySb[p.rid] || { name: p.name, slug: p.slug, rid: p.rid, vs: 0, orgW: 0, with: 0, withW: 0 };
       if (p.team !== orgTeam){ b.vs++; if (orgWin) b.orgW++; } else { b.with++; if (orgWin) b.withW++; } });
-    list.push({ id: g.id, end: g.end, dur: g.dur, orgWin, org, enemies, allies });
+    list.push({ id: g.id, end: g.end, dur: g.dur, orgWin, org, rivals, enemies, allies });
   }
-  SB_STATS.data = { players: new Set(Object.values(sbName).map(x => x.s || x.n)).size, games: list.length, vs, with: with_,
+  SB_STATS.data = { players: new Set(Object.values(sbName).map(x => x.s || x.n)).size, games: games.size, vs, with: with_,
     byOrg: Object.values(byOrg).sort((a, b) => (b.vw + b.vl + b.ww + b.wl) - (a.vw + a.vl + a.ww + a.wl)),
     bySb: Object.values(bySb).sort((a, b) => (b.vs + b.with) - (a.vs + a.with)).slice(0, 40),
     list: list.slice(0, 300) };
