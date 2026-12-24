@@ -2358,7 +2358,7 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
   else if (!done) initInvite();
 })();
 /* ===== Broma de Navidad (solo org, hasta el 25-dic inclusive) =====
-   La ruleta SIEMPRE cae en "Nada". No hay premio real: al terminar se revela que estaba arreglada. No guarda ni envía nada. */
+   La ruleta SIEMPRE cae en "Nada". No guarda ni envía nada. */
 function initNavidad(){
   if (Date.now() >= Date.parse('2026-12-26T00:00:00-03:00')) return false;
   const DKEY = 'xmas26Done', CKEY = 'xmas26Closed', TTL = 30 * 60 * 1000, get = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } }, set = k => { try { localStorage.setItem(k, String(Date.now())); } catch (e) {} };
@@ -2385,9 +2385,8 @@ function initNavidad(){
     // "Nada" va de 342° a 360°: queda apenas pasado el borde de los $50.000, para que duela
     rot = Math.ceil(rot / 360) * 360 + 360 * 7 + (360 - (352 + Math.random() * 5));
     wheel.style.transition = `transform ${ms}ms cubic-bezier(.12,.72,.08,1)`; wheel.style.transform = `rotate(${rot}deg)`;
-    setTimeout(() => { res.innerHTML = '<b>Nada 😔</b>Te tocó el 5%. Lástima.';
-      setTimeout(() => { set(DKEY); busy = false; go.disabled = false; go.textContent = 'Girar otra vez (va a dar lo mismo)';
-        res.innerHTML = '<b>Era broma 🎅</b>La ruleta está arreglada: siempre cae en "Nada" y nunca hubo premio. Los $50.000 siguen en el bolsillo de SionAntisionista. ¡Feliz Navidad!'; }, 4000); }, ms + 200);
+    setTimeout(() => { set(DKEY); busy = false; res.innerHTML = '<b>Nada 😔</b>Te tocó el 5%. Lástima. ¡Feliz Navidad!';
+      go.disabled = false; go.textContent = 'Cerrar'; go.onclick = close; }, ms + 200);
   };
   const left = TTL - (Date.now() - get(CKEY)); if (left > 0 && left <= TTL) t = setTimeout(show, left); else show();
   return true;
