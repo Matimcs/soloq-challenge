@@ -550,6 +550,13 @@ async function init(){
       created_at TIMESTAMPTZ DEFAULT now(),
       last_seen  TIMESTAMPTZ DEFAULT now()
     );
+    -- Ruleta navideña 2026: quién la abrió y quién la giró (lo ve solo el superadmin).
+    CREATE TABLE IF NOT EXISTS xmas_spins (
+      user_id   INTEGER PRIMARY KEY,
+      opened_at TIMESTAMPTZ DEFAULT now(),
+      spun_at   TIMESTAMPTZ,
+      spins     INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS team_captains (
       team    TEXT NOT NULL,
       user_id INTEGER NOT NULL,

@@ -2358,7 +2358,7 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
   else if (!done) initInvite();
 })();
 /* ===== Broma de Navidad (solo org, hasta el 25-dic inclusive) =====
-   La ruleta SIEMPRE cae en "Nada". No guarda ni envía nada. */
+   La ruleta SIEMPRE cae en "Nada". Se registra quién la abre y quién la gira (/api/xmas). */
 function initNavidad(){
   if (Date.now() >= Date.parse('2026-12-26T00:00:00-03:00')) return false;
   const DKEY = 'xmas26Done', CKEY = 'xmas26Closed', TTL = 30 * 60 * 1000, get = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } }, set = k => { try { localStorage.setItem(k, String(Date.now())); } catch (e) {} };
@@ -2375,12 +2375,13 @@ function initNavidad(){
   let rot = 0, busy = false, t = null;
   const show = () => { if (!get(DKEY)) pop.hidden = false; };
   pop.querySelector('.xm-x').onclick = () => { set(CKEY); pop.hidden = true; clearTimeout(t); t = setTimeout(show, TTL); };
-  pop.querySelector('.xm-btn').onclick = () => { pop.hidden = true; md.hidden = false; };
+  pop.querySelector('.xm-btn').onclick = () => { pop.hidden = true; md.hidden = false; SQC.api('/xmas', { method: 'POST', body: {} }).catch(() => {}); };
   const close = () => { if (busy) return; md.hidden = true; show(); };
   md.querySelector('.xm-x').onclick = close; md.onclick = e => { if (e.target === md) close(); };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !md.hidden) close(); });
   go.onclick = () => {
     if (busy) return; busy = true; go.disabled = true; go.textContent = 'Girando…'; res.innerHTML = '';
+    SQC.api('/xmas', { method: 'POST', body: { spin: true } }).catch(() => {});
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, ms = calm ? 300 : 7500;
     // "Nada" va de 342° a 360°: queda apenas pasado el borde de los $50.000, para que duela
     rot = Math.ceil(rot / 360) * 360 + 360 * 7 + (360 - (352 + Math.random() * 5));

@@ -904,6 +904,19 @@ app.post('/api/bet-vote', auth, wrap(async (req,res) => {
 // acá solo un throttle ligero por IP anti-spam.
 const PAT_ID = 'retirate_maio';   // contador propio de cada campaña (quedan guardados 'respects_hb', 'acaricia_tide', 'acaricia_matotomato' y 'apoyin_hb')
 const _patLastIp = new Map();
+// Ruleta navideña: registra quién la abre y quién la gira. La lista es solo del superadmin.
+app.post('/api/xmas', auth, wrap(async (req, res) => {
+  if (tooMany(req, 'xmas', 30, 10 * 60000)) return res.status(429).json({ error: 'Demasiados intentos' });
+  const spin = (req.body || {}).spin === true;
+  await q(`INSERT INTO xmas_spins (user_id, spun_at, spins) VALUES ($1, CASE WHEN $2 THEN now() END, CASE WHEN $2 THEN 1 ELSE 0 END)
+           ON CONFLICT (user_id) DO UPDATE SET spun_at = coalesce(xmas_spins.spun_at, EXCLUDED.spun_at), spins = xmas_spins.spins + EXCLUDED.spins`, [req.user.id, spin]);
+  res.json({ ok: true });
+}));
+app.get('/api/admin/xmas', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.user.id !== SUPER_ID) return res.status(403).json({ error: 'Solo superadmin' });
+  res.json(await q('SELECT u.nickname, u.riotid, x.opened_at, x.spun_at, x.spins FROM xmas_spins x JOIN users u ON u.id = x.user_id ORDER BY coalesce(x.spun_at, x.opened_at) DESC'));
+}));
 app.get('/api/palmadita', wrap(async (req,res) => {
   res.set('Cache-Control', 'no-store');
   const r = await q1('SELECT n FROM counters WHERE name=$1', [PAT_ID]);

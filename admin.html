@@ -246,6 +246,13 @@
         <div class="list" id="cf-list"></div>
       </div>
 
+      <!-- Ruleta navideña (solo superadmin) -->
+      <div class="box" id="xm-box" style="display:none">
+        <h2>🎄 Ruleta navideña <span class="n" id="xm-count"></span></h2>
+        <div class="sub" style="margin:-6px 0 12px">Quién la abrió y quién la giró. Solo lo ves tú (superadmin). Cuenta desde el 24-dic; quien la giró antes no aparece.</div>
+        <div class="list" id="xm-list"></div>
+      </div>
+
       <!-- Uso del overlay -->
       <div class="box">
         <h2>Overlay — quién lo está usando <span class="n" id="ov-count"></span></h2>
@@ -383,6 +390,15 @@
         } catch(e){ toast(e.message); }
       }));
     }
+
+    // ---- Ruleta navideña (solo superadmin: al resto el servidor responde 403 y la caja no aparece) ----
+    (async () => {
+      let list; try { list = await SQC.api('/admin/xmas'); } catch { return; }
+      $('xm-box').style.display = '';
+      $('xm-count').textContent = `(${list.filter(x => x.spun_at).length} giraron · ${list.length} la abrieron)`;
+      $('xm-list').innerHTML = list.length ? list.map(x => `<div class="item"><div class="info"><div class="t">${esc(x.nickname)}</div>
+        <div class="s">${x.spun_at ? 'Giró ' + fdate(x.spun_at) + (x.spins > 1 ? ` · ${Number(x.spins)} veces` : '') : 'La abrió ' + fdate(x.opened_at) + ' y no giró'}</div></div></div>`).join('') : '<div class="empty">Nadie todavía.</div>';
+    })();
 
     // ---- Uso del overlay ----
     const agoTxt = m => m<=3 ? '🟢 activo ahora' : (m<60 ? `hace ${m} min` : (m<1440 ? `hace ${Math.round(m/60)} h` : `hace ${Math.round(m/1440)} d`));
