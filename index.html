@@ -677,6 +677,23 @@
   .aw-cnt{ margin-top:12px; font-size:10px; font-weight:600; letter-spacing:.2em; text-transform:uppercase; color:rgba(226,232,245,.45); }
   .aw-cnt b{ color:#f3dfae; }
   @media(max-width:560px){ #pat-popup{ left:10px; right:10px; bottom:10px; width:auto; } }
+  /* Broma de Navidad */
+  #xm-pop[hidden], #xm-modal[hidden]{ display:none; }
+  #xm-pop{ position:fixed; right:16px; bottom:16px; z-index:900; width:min(250px, calc(100vw - 32px)); padding:18px 16px 16px; text-align:center; border-radius:16px; color:#fff;
+    background:radial-gradient(circle at 50% -10%, #b3263a, #6d1020 75%); border:1px solid rgba(255,221,150,.45); box-shadow:0 20px 50px rgba(0,0,0,.55); }
+  .xm-ico{ font-size:34px; line-height:1; } .xm-t{ font-size:15px; font-weight:800; margin-top:6px; } .xm-big{ font-size:34px; font-weight:800; color:#ffdd96; font-variant-numeric:tabular-nums; }
+  #xm-pop p{ font-size:12.5px; line-height:1.45; margin:4px 0 12px; color:rgba(255,255,255,.88); }
+  .xm-btn{ width:100%; font-family:inherit; cursor:pointer; border:0; border-radius:10px; padding:11px; font-size:14px; font-weight:800; background:#ffdd96; color:#4a0b16; } .xm-btn:disabled{ opacity:.6; cursor:default; }
+  .xm-x{ position:absolute; top:8px; right:8px; width:30px; height:30px; border:0; background:none; color:rgba(255,255,255,.75); font-size:15px; cursor:pointer; }
+  #xm-modal{ position:fixed; inset:0; z-index:9999; display:grid; place-items:center; padding:16px; overflow:auto; background:rgba(4,6,10,.82); }
+  .xm-card{ position:relative; width:min(400px, 100%); padding:20px; text-align:center; border-radius:18px; color:#fff; background:#10131a; border:1px solid rgba(255,221,150,.35); }
+  .xm-wrap{ position:relative; width:min(290px, 74vw); aspect-ratio:1; margin:20px auto 14px; }
+  .xm-wheel{ position:absolute; inset:0; border-radius:50%; border:6px solid #ffdd96; background:conic-gradient(#c62839 0 216deg, #1f8a4c 216deg 342deg, #3a3f4b 342deg 360deg); }
+  .xm-wheel span{ position:absolute; inset:0; display:flex; justify-content:center; padding-top:13%; font-weight:800; font-size:20px; transform:rotate(var(--a)); } .xm-wheel span.s{ font-size:11px; padding-top:5%; }
+  .xm-hub{ position:absolute; inset:39%; border-radius:50%; display:grid; place-items:center; font-size:28px; background:#10131a; border:4px solid #ffdd96; }
+  .xm-pin{ position:absolute; z-index:2; top:-10px; left:50%; margin-left:-12px; border:12px solid transparent; border-top:22px solid #fff; border-bottom:0; }
+  .xm-odds{ display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; font-size:12px; color:rgba(255,255,255,.75); } .xm-odds i{ display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; }
+  .xm-res{ min-height:92px; padding:12px 0; font-size:13.5px; line-height:1.45; } .xm-res b{ display:block; font-size:21px; margin-bottom:3px; }
   .pat-h{ display:flex; align-items:center; gap:7px; padding:9px 12px; background:linear-gradient(180deg,rgba(52,211,153,.16),rgba(52,211,153,.03)); border-bottom:1px solid var(--line); }
   .pat-h .t{ font-size:12px; font-weight:800; letter-spacing:.08em; color:var(--up); }
   .pat-x{ margin-left:auto; cursor:pointer; color:var(--muted-2); font-size:15px; line-height:1; border:0; background:none; padding:0; }
@@ -707,6 +724,8 @@
 
   <!-- Popup de la portada: invitación a preinscribirse (solo a quien aún no lo hace) -->
   <div id="pat-popup" class="hidden"></div>
+  <div id="xm-pop" hidden></div>
+  <div id="xm-modal" hidden></div>
 
   <!-- ===================== HEADER ===================== -->
   <header>
@@ -2333,10 +2352,46 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
     if (d && d.done === true){ done = true; try { localStorage.setItem('sqc_preinscrito', '1'); } catch (e) {} } } catch (e) {} }
   // Jugadores de la org con sesión: el popup "Retírate Maio". Al resto que no se preinscribió: la invitación.
   let org = false; if (tok && window.SQC){ try { const u = await SQC.me(); org = !!(u && !u.external); } catch (e) {} }
+  if (org && initNavidad()) return;   // broma de Navidad: ocupa el lugar del popup normal hasta el 26-dic
   // Awards: solo a quien el servidor le abre la votación (por ahora vista previa); al resto de la org, el de Maio.
   if (org){ let aw = null; try { aw = await SQC.api('/awards'); } catch (e) {} if (aw) initAwards(aw); else initMaio(); }
   else if (!done) initInvite();
 })();
+/* ===== Broma de Navidad (solo org, hasta el 25-dic inclusive) =====
+   La ruleta SIEMPRE cae en "Nada". No hay premio real: al terminar se revela que estaba arreglada. No guarda ni envía nada. */
+function initNavidad(){
+  if (Date.now() >= Date.parse('2026-12-26T00:00:00-03:00')) return false;
+  const DKEY = 'xmas26Done', CKEY = 'xmas26Closed', TTL = 30 * 60 * 1000, get = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } }, set = k => { try { localStorage.setItem(k, String(Date.now())); } catch (e) {} };
+  if (get(DKEY)) return false;   // ya cayó: vuelve el popup de siempre
+  const pop = document.getElementById('xm-pop'), md = document.getElementById('xm-modal');
+  pop.innerHTML = `<button class="xm-x" aria-label="Cerrar">✕</button><div class="xm-ico">🎄</div><div class="xm-t">Ruleta navideña</div>
+    <div class="xm-big">$50.000</div><p>Del bolsillo de <b>SionAntisionista</b> para alguien de la org. Un giro por persona.</p><button class="xm-btn">🎁 Participar</button>`;
+  md.innerHTML = `<div class="xm-card" role="dialog" aria-modal="true" aria-label="Ruleta navideña"><button class="xm-x" aria-label="Cerrar">✕</button>
+    <div class="xm-t">🎅 Ruleta navideña</div>
+    <div class="xm-wrap"><i class="xm-pin"></i><div class="xm-wheel"><span style="--a:108deg">$50.000</span><span style="--a:279deg">$20.000</span><span class="s" style="--a:351deg">Nada</span></div><div class="xm-hub">🎄</div></div>
+    <div class="xm-odds"><span><i style="background:#c62839"></i>$50.000 · 60%</span><span><i style="background:#1f8a4c"></i>$20.000 · 35%</span><span><i style="background:#3a3f4b"></i>Nada · 5%</span></div>
+    <div class="xm-res" aria-live="polite"></div><button class="xm-btn">Girar</button></div>`;
+  const wheel = md.querySelector('.xm-wheel'), res = md.querySelector('.xm-res'), go = md.querySelector('.xm-btn');
+  let rot = 0, busy = false, t = null;
+  const show = () => { if (!get(DKEY)) pop.hidden = false; };
+  pop.querySelector('.xm-x').onclick = () => { set(CKEY); pop.hidden = true; clearTimeout(t); t = setTimeout(show, TTL); };
+  pop.querySelector('.xm-btn').onclick = () => { pop.hidden = true; md.hidden = false; };
+  const close = () => { if (busy) return; md.hidden = true; show(); };
+  md.querySelector('.xm-x').onclick = close; md.onclick = e => { if (e.target === md) close(); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !md.hidden) close(); });
+  go.onclick = () => {
+    if (busy) return; busy = true; go.disabled = true; go.textContent = 'Girando…'; res.innerHTML = '';
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, ms = calm ? 300 : 7500;
+    // "Nada" va de 342° a 360°: queda apenas pasado el borde de los $50.000, para que duela
+    rot = Math.ceil(rot / 360) * 360 + 360 * 7 + (360 - (352 + Math.random() * 5));
+    wheel.style.transition = `transform ${ms}ms cubic-bezier(.12,.72,.08,1)`; wheel.style.transform = `rotate(${rot}deg)`;
+    setTimeout(() => { res.innerHTML = '<b>Nada 😔</b>Te tocó el 5%. Lástima.';
+      setTimeout(() => { set(DKEY); busy = false; go.disabled = false; go.textContent = 'Girar otra vez (va a dar lo mismo)';
+        res.innerHTML = '<b>Era broma 🎅</b>La ruleta está arreglada: siempre cae en "Nada" y nunca hubo premio. Los $50.000 siguen en el bolsillo de SionAntisionista. ¡Feliz Navidad!'; }, 4000); }, ms + 200);
+  };
+  const left = TTL - (Date.now() - get(CKEY)); if (left > 0 && left <= TTL) t = setTimeout(show, left); else show();
+  return true;
+}
 /* ===== Popup (solo org): la cuenta más alta de SionAntisionista vs Maio#BARD (Maio) ===== */
 function initMaio(){
   const box = document.getElementById('pat-popup'); if (!box) return;
