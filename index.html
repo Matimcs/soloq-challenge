@@ -688,8 +688,10 @@
   #xm-modal{ position:fixed; inset:0; z-index:9999; display:grid; place-items:center; padding:16px; overflow:auto; background:rgba(4,6,10,.82); }
   .xm-card{ position:relative; width:min(400px, 100%); padding:20px; text-align:center; border-radius:18px; color:#fff; background:#10131a; border:1px solid rgba(255,221,150,.35); }
   .xm-wrap{ position:relative; width:min(290px, 74vw); aspect-ratio:1; margin:20px auto 14px; }
-  .xm-wheel{ position:absolute; inset:0; border-radius:50%; border:6px solid #ffdd96; background:conic-gradient(#c62839 0 216deg, #1f8a4c 216deg 342deg, #3a3f4b 342deg 360deg); }
-  .xm-wheel span{ position:absolute; inset:0; display:flex; justify-content:center; padding-top:13%; font-weight:800; font-size:20px; transform:rotate(var(--a)); } .xm-wheel span.s{ font-size:11px; padding-top:5%; }
+  .xm-wheel{ position:absolute; inset:0; border-radius:50%; border:6px solid #ffdd96; }
+  .xm-wheel span{ position:absolute; left:50%; top:50%; width:47%; height:0; transform-origin:0 0; transform:rotate(calc(var(--a) - 90deg)); display:flex; align-items:center; justify-content:flex-end; }
+  .xm-wheel span b{ font-size:12.5px; font-weight:800; line-height:1; white-space:nowrap; text-shadow:0 1px 2px rgba(0,0,0,.45); }
+  .xm-big small{ font-size:15px; font-weight:700; }
   .xm-hub{ position:absolute; inset:39%; border-radius:50%; display:grid; place-items:center; font-size:28px; background:#10131a; border:4px solid #ffdd96; }
   .xm-pin{ position:absolute; z-index:2; top:-10px; left:50%; margin-left:-12px; border:12px solid transparent; border-top:22px solid #fff; border-bottom:0; }
   .xm-odds{ display:flex; flex-wrap:wrap; justify-content:center; gap:4px 14px; font-size:12px; color:rgba(255,255,255,.75); } .xm-odds i{ display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; }
@@ -2351,26 +2353,33 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
   if (!done && tok){ try { const r = await fetch('/api/preinscripcion/me', { headers: { Authorization: 'Bearer ' + tok } }); const d = await r.json();
     if (d && d.done === true){ done = true; try { localStorage.setItem('sqc_preinscrito', '1'); } catch (e) {} } } catch (e) {} }
   // Jugadores de la org con sesión: el popup "Retírate Maio". Al resto que no se preinscribió: la invitación.
-  let org = false; if (tok && window.SQC){ try { const u = await SQC.me(); org = !!(u && !u.external); } catch (e) {} }
-  if (org && initNavidad()) return;   // broma de Navidad: ocupa el lugar del popup normal hasta el 26-dic
+  let org = false, myId = null; if (tok && window.SQC){ try { const u = await SQC.me(); org = !!(u && !u.external); myId = u && u.id; } catch (e) {} }
+  if (org && initNavidad(myId)) return;   // broma de Navidad: ocupa el lugar del popup normal hasta el 26-dic
   // Awards: solo a quien el servidor le abre la votación (por ahora vista previa); al resto de la org, el de Maio.
   if (org){ let aw = null; try { aw = await SQC.api('/awards'); } catch (e) {} if (aw) initAwards(aw); else initMaio(); }
   else if (!done) initInvite();
 })();
 /* ===== Broma de Navidad (solo org, hasta el 25-dic inclusive) =====
    La ruleta SIEMPRE cae en "Nada". Se registra quién la abre y quién la gira (/api/xmas). */
-function initNavidad(){
+function initNavidad(uid){
   if (Date.now() >= Date.parse('2026-12-26T00:00:00-03:00')) return false;
-  const DKEY = 'xmas26Done', CKEY = 'xmas26Closed', TTL = 30 * 60 * 1000, get = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } }, set = k => { try { localStorage.setItem(k, String(Date.now())); } catch (e) {} };
+  const DKEY = uid === 7 ? 'xmas26Done2' : 'xmas26Done',   // el jugador 7 tiene un giro extra
+     CKEY = 'xmas26Closed', TTL = 30 * 60 * 1000, get = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } }, set = k => { try { localStorage.setItem(k, String(Date.now())); } catch (e) {} };
   if (get(DKEY)) return false;   // ya cayó: vuelve el popup de siempre
   const pop = document.getElementById('xm-pop'), md = document.getElementById('xm-modal');
   pop.innerHTML = `<button class="xm-x" aria-label="Cerrar">✕</button><div class="xm-ico">🎄</div><div class="xm-t">Ruleta navideña</div>
-    <div class="xm-big">$50.000</div><p>Del bolsillo de <b>SionAntisionista</b> para alguien de la org. Un giro por persona.</p><button class="xm-btn">🎁 Participar</button>`;
+    <div class="xm-big"><small>hasta</small> $50.000</div><p>Del bolsillo de <b>SionAntisionista</b> para alguien de la org. Un giro por persona.</p><button class="xm-btn">🎁 Participar</button>`;
+  // [premio, %, color] en el orden de la rueda. "Nada" va al final (342° a 360°) y su vecino es el premio mayor.
+  const PZ = [['$50.000', 3, '#d9a520'], ['$1.000', 28, '#c62839'], ['$15.000', 8, '#1f6fb2'], ['$2.000', 22, '#1f8a4c'], ['$20.000', 5, '#8a3fb0'], ['$5.000', 17, '#b5502a'], ['$10.000', 12, '#14807f'], ['Nada', 5, '#3a3f4b']];
+  let acc = 0; const cuts = [], mids = []; PZ.forEach(([, n, col]) => { cuts.push(`${col} ${acc * 3.6}deg ${(acc + n) * 3.6}deg`); mids.push((acc + n / 2) * 3.6); acc += n; });
+  const lbls = PZ.map(([n], i) => `<span style="--a:${mids[i]}deg"><b>${n}</b></span>`).join('');
+  const val = n => n === 'Nada' ? -1 : +n.replace(/\D/g, ''), odds = PZ.slice().sort((a, b) => val(b[0]) - val(a[0])).map(([n, k, col]) => `<span><i style="background:${col}"></i>${n} · ${k}%</span>`).join('');
   md.innerHTML = `<div class="xm-card" role="dialog" aria-modal="true" aria-label="Ruleta navideña"><button class="xm-x" aria-label="Cerrar">✕</button>
     <div class="xm-t">🎅 Ruleta navideña</div>
-    <div class="xm-wrap"><i class="xm-pin"></i><div class="xm-wheel"><span style="--a:108deg">$50.000</span><span style="--a:279deg">$20.000</span><span class="s" style="--a:351deg">Nada</span></div><div class="xm-hub">🎄</div></div>
-    <div class="xm-odds"><span><i style="background:#c62839"></i>$50.000 · 60%</span><span><i style="background:#1f8a4c"></i>$20.000 · 35%</span><span><i style="background:#3a3f4b"></i>Nada · 5%</span></div>
+    <div class="xm-wrap"><i class="xm-pin"></i><div class="xm-wheel">${lbls}</div><div class="xm-hub">🎄</div></div>
+    <div class="xm-odds">${odds}</div>
     <div class="xm-res" aria-live="polite"></div><button class="xm-btn">Girar</button></div>`;
+  md.querySelector('.xm-wheel').style.background = `conic-gradient(${cuts.join(',')})`;
   const wheel = md.querySelector('.xm-wheel'), res = md.querySelector('.xm-res'), go = md.querySelector('.xm-btn');
   let rot = 0, busy = false, t = null;
   const show = () => { if (!get(DKEY)) pop.hidden = false; };
@@ -2383,7 +2392,7 @@ function initNavidad(){
     if (busy) return; busy = true; go.disabled = true; go.textContent = 'Girando…'; res.innerHTML = '';
     SQC.api('/xmas', { method: 'POST', body: { spin: true } }).catch(() => {});
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, ms = calm ? 300 : 7500;
-    // "Nada" va de 342° a 360°: queda apenas pasado el borde de los $50.000, para que duela
+    // "Nada" va de 342° a 360°: queda apenas pasado el borde del premio mayor, para que duela
     rot = Math.ceil(rot / 360) * 360 + 360 * 7 + (360 - (352 + Math.random() * 5));
     wheel.style.transition = `transform ${ms}ms cubic-bezier(.12,.72,.08,1)`; wheel.style.transform = `rotate(${rot}deg)`;
     setTimeout(() => { set(DKEY); busy = false; res.innerHTML = '<b>Nada 😔</b>Te tocó el 5%. Lástima. ¡Feliz Navidad!';
