@@ -175,6 +175,37 @@
     .grid{ grid-template-columns:1fr; } .hero{ padding:62px 0 46px; } .fact{ padding:0 16px; } .fact b{ font-size:28px; }
     .progress{ border-radius:14px; } .cat{ min-height:0; } .mh, .mf{ padding-left:20px; padding-right:20px; } .search{ margin:0 20px 14px; } .people{ padding:6px 20px 16px; }
   }
+  /* ===== La gala: inicio → video → Wrapped → votación → mejor clip ===== */
+  body[data-st="inicio"] #st-votar, body[data-st="clips"] #st-votar, body[data-st="clips"] .hero, body[data-st="votar"] .hero, body:not([data-st="clips"]) #st-clips, body:not([data-st="inicio"]) #acts, body[data-st="inicio"] .steps{ display:none; }
+  body[data-st="inicio"] .facts{ display:none; } body[data-st="inicio"] .hero{ padding:56px 28px 80px; } h1 .a{ padding-bottom:.12em; margin-bottom:-.12em; }
+  @media (min-width:981px){ body[data-st="inicio"] .hero{ max-width:1240px; min-height:calc(100vh - 110px); display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-rows:1fr auto auto auto auto 1fr; column-gap:64px; padding:24px 28px; }
+    body[data-st="inicio"] .hero > *{ grid-column:1; } body[data-st="inicio"] .hero > .eyebrow{ grid-row:2; } body[data-st="inicio"] .hero > .rule{ grid-row:3; } body[data-st="inicio"] .hero > h1{ grid-row:4; } body[data-st="inicio"] .hero > .year{ grid-row:5; justify-self:center; } body[data-st="inicio"] .hero > .lead{ display:none; }
+    body[data-st="inicio"] .hero h1 .a{ font-size:clamp(54px, 8vw, 108px); } body[data-st="inicio"] .hero > #acts{ grid-column:2; grid-row:1 / -1; align-self:center; } .hero .acts{ margin-top:0; } }
+  .acts{ list-style:none; padding:0; max-width:620px; margin:44px auto 0; text-align:left; border-top:1px solid var(--gold-line); }
+  .acts button{ width:100%; display:grid; grid-template-columns:44px 1fr auto; align-items:baseline; gap:8px; padding:17px 6px; background:none; border:none; border-bottom:1px solid var(--gold-line); color:var(--text); font-family:var(--sans); text-align:left; cursor:pointer; transition:background .25s; }
+  .acts button:not(:disabled):hover{ background:var(--gold-faint); } .acts button:disabled{ cursor:default; color:var(--muted); }
+  .acts i{ font-family:var(--serif); font-size:20px; color:var(--gold); } .acts b{ font-family:var(--serif); font-weight:500; font-size:27px; line-height:1.1; } .acts span{ font-size:13px; color:var(--muted); }
+  #acts{ text-align:center; } #acts .btn-gold{ margin-top:38px; padding:17px 44px; } #acts .pv{ margin-top:18px; font-size:13px; color:var(--muted); }
+  .steps{ display:flex; justify-content:center; flex-wrap:wrap; gap:6px 30px; padding:34px 0 40px; }
+  .steps button{ background:none; border:none; border-bottom:1px solid transparent; padding:10px 2px; min-height:44px; font-family:var(--serif); font-size:20px; color:var(--muted); cursor:pointer; } .steps button:not(:disabled):hover{ color:var(--text); }
+  .steps button.on{ color:var(--gold-hi); border-bottom-color:var(--gold); } .steps button:disabled{ opacity:.55; cursor:default; }
+  .film{ position:fixed; inset:0; z-index:80; background:#000; display:none; } .film.on{ display:block; } .film > div, .film iframe, .film video{ position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .film .none{ height:100%; display:grid; place-content:center; text-align:center; padding:30px; font-family:var(--serif); font-size:26px; line-height:1.4; color:var(--muted); }
+  .film .skip{ position:absolute; z-index:2; top:max(16px, env(safe-area-inset-top)); right:18px; min-height:44px; padding:0 20px; border:1px solid rgba(255,255,255,.35); border-radius:2px; background:rgba(0,0,0,.6); color:#fff; font-family:var(--sans); font-size:14px; font-weight:600; cursor:pointer; }
+  .film .skip:hover{ background:#000; border-color:#fff; }
+  .clips{ display:grid; grid-template-columns:minmax(0, 1fr) 400px; gap:34px; align-items:start; } #st-clips{ max-width:1320px; padding-bottom:80px; }
+  .now{ position:sticky; top:20px; } .now .scr{ position:relative; aspect-ratio:16/9; background:#000; border:1px solid var(--gold-line); } .now .scr > *{ position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .now .scr p{ display:grid; place-content:center; text-align:center; padding:20px; font-family:var(--serif); font-size:22px; color:var(--muted); }
+  .now h3{ font-family:var(--serif); font-weight:500; font-size:34px; line-height:1.1; margin-top:18px; overflow-wrap:anywhere; } .now .by{ font-size:14px; color:var(--muted); margin-top:6px; }
+  .clip{ padding:16px 0; border-bottom:1px solid var(--gold-line); } .clip:first-child{ border-top:1px solid var(--gold-line); }
+  .clip .see{ display:grid; grid-template-columns:112px 1fr; gap:14px; align-items:center; width:100%; padding:0; background:none; border:none; color:var(--text); font-family:var(--sans); text-align:left; cursor:pointer; }
+  .clip .th{ position:relative; display:grid; place-items:center; aspect-ratio:16/9; overflow:hidden; background:var(--navy-2); border:1px solid var(--gold-line); color:var(--gold-hi); font-size:16px; } .clip .th img, .clip .th video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; } .clip .th u{ position:relative; text-decoration:none; text-shadow:0 0 10px #000, 0 0 4px #000; }
+  .clip.play .th{ border-color:var(--gold-hi); } .clip b{ display:block; font-family:var(--serif); font-weight:500; font-size:21px; line-height:1.15; overflow-wrap:anywhere; } .clip small{ font-size:12.5px; color:var(--muted); }
+  .pos{ display:flex; gap:8px; margin-top:12px; } .pos button{ flex:1; height:44px; background:none; border:1px solid var(--gold-line); border-radius:2px; color:var(--muted); font-family:var(--serif); font-size:19px; font-variant-numeric:lining-nums; cursor:pointer; transition:background .2s, color .2s; }
+  .pos button:hover{ border-color:var(--gold); color:var(--text); } .pos button.on{ background:linear-gradient(180deg, var(--gold-hi), var(--gold)); color:#1b1404; border-color:var(--gold); font-weight:600; } .pos button.used:not(.on){ opacity:.5; }
+  @media (min-width:981px){ body[data-st="clips"] .steps{ padding:10px 0 18px; } #st-clips .sec-h{ display:none; } .now .scr{ max-height:calc(100vh - 290px); width:100%; } .clip{ position:relative; padding:8px 0; } .clip .see{ align-items:start; min-height:70px; grid-template-columns:124px 1fr; } .clip b{ font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .clip small{ display:block; line-height:1.2; } .clip .see > span:last-child{ min-width:0; } .pos{ position:absolute; left:138px; right:0; bottom:8px; margin:0; gap:5px; } .pos button{ height:31px; font-size:16px; } #st-clips .send-box{ margin-top:12px !important; } #st-clips .send-box .btn-gold{ margin-top:12px; } }
+  @media (max-width:980px){ .clips{ grid-template-columns:minmax(0, 1fr); gap:22px; } .now{ top:0; z-index:3; background:#04102e; padding-bottom:12px; } .now h3{ font-size:25px; margin-top:12px; } }
+  @media (max-width:600px){ header .nav-right{ display:none !important; } .steps{ gap:0 18px; padding:18px 0 24px; } .steps button{ font-size:17px; } .acts button{ grid-template-columns:34px 1fr; } .acts span{ grid-column:2; } .acts b{ font-size:24px; } #acts .btn-gold{ width:100%; justify-content:center; } }
   @media (prefers-reduced-motion:reduce){ *{ animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -215,9 +246,17 @@
         <div class="fact"><b id="n-voters">—</b><span>Votantes</span></div>
         <div class="fact"><b>1</b><span>Papeleta por persona</span></div>
       </div>
+      <div id="acts"></div>
+    </section>
+    <nav class="steps w" id="steps" aria-label="Partes de la gala" style="display:none"></nav>
+
+    <section class="w" id="st-clips">
+      <div class="sec-h"><h2>Mejor <em>clip</em></h2></div>
+      <div class="clips"><div class="now" id="c-now"></div><div><div id="c-list"></div>
+        <div class="send-box" style="margin-top:30px"><p id="c-p"></p><button class="btn-gold" id="c-send" disabled>Enviar mi orden</button></div></div></div>
     </section>
 
-    <div class="w">
+    <div class="w" id="st-votar">
       <div class="progress" id="progress" style="display:none">
         <span class="l" id="p-l">Tu votación</span><div class="bar"><i id="p-bar"></i></div><span class="n"><span id="p-n">0</span> <em>/ <span id="p-t">14</span></em></span><button class="btn-gold" id="p-send" disabled>Enviar votación</button>
       </div>
@@ -235,6 +274,7 @@
     <div class="people" id="m-people"></div>
     <div class="mf"><span class="hint" id="m-hint"></span><button class="link-btn" id="m-clear">Quitar voto</button><button class="btn-gold" id="m-ok">Confirmar</button></div>
   </div></div>
+  <div class="film" id="film"><div id="f-box"></div><button class="skip" id="f-skip">Saltar video</button></div>
   <div class="toast" id="toast"></div>
 
 <script src="api.js?v=20261223"></script>
@@ -373,6 +413,7 @@
     D.sent = JSON.parse(JSON.stringify(D.votes)); if (first) D.voters++;
     try { localStorage.removeItem(DKEY()); } catch (e) {}
     render(); sparkle(); toast(first ? 'Votación enviada. Gracias.' : 'Votación actualizada.');
+    if (G && first && has('clips')) setTimeout(() => step('clips'), 2200);
   }
   $('p-send').addEventListener('click', send);
   $('s-send').addEventListener('click', send);
@@ -383,16 +424,104 @@
   $('m-ok').addEventListener('click', () => save(SEL));
   $('m-clear').addEventListener('click', () => save([]));
 
+  /* ===== La gala ===== */
+  let G = null, STEPS = [], CLIPS = [], RANK = [], PLAY = null, YTP = null;
+  const seenKey = k => `gala26_${k}_${D.me}`, saw = k => { try { return localStorage.getItem(seenKey(k)) === '1' || (k === 'wrapped' && localStorage.getItem('wrapped26Seen') === '1'); } catch (e) { return false; } };
+  const mark = k => { try { localStorage.setItem(seenKey(k), '1'); } catch (e) {} };
+  const has = k => STEPS.some(s => s[0] === k);
+  // Quien ya votó (en este u otro equipo) ya pasó por lo anterior
+  const done = k => k === 'clips' ? !!G.clipVote : k === 'votar' ? !!D.sent : !!D.sent || saw(k);
+  const can = k => { const i = STEPS.findIndex(s => s[0] === k); return G.preview || done(k) || STEPS.slice(0, i).every(s => done(s[0])); };
+  const after = k => (STEPS[STEPS.findIndex(s => s[0] === k) + 1] || [])[0];
+  function media(url){ let m;
+    if ((m = url.match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{11})/))) return { yt: m[1] };
+    if ((m = url.match(/(?:clips\.twitch\.tv\/|\/clip\/)([\w-]+)/))) return { tw: m[1] };
+    return { file: url }; }
+  function startGala(){
+    G = D.gala; CLIPS = G.clips;
+    if (G.preview && !CLIPS.length) CLIPS = [1, 2, 3, 4, 5].map(i => ({ id: 'demo' + i, title: 'Clip ' + i, by: 'Aquí va el nombre', demo: true }));
+    const h = [...CLIPS].map(c => [c, [...(c.id + ':' + D.me)].reduce((a, x) => Math.imul(a ^ x.charCodeAt(0), 16777619) >>> 0, 2166136261)]); CLIPS = h.sort((a, b) => a[1] - b[1]).map(x => x[0]);   // cada persona los ve en otro orden, para no favorecer al primero
+    try { RANK = JSON.parse(localStorage.getItem(seenKey('orden'))) || []; } catch (e) {} const ok = r => Array.isArray(r) && r.length === CLIPS.length && r.every(x => !x || CLIPS.some(c => c.id === x));
+    if (!ok(RANK)) RANK = G.clipVote ? [...G.clipVote] : CLIPS.map(() => null);
+    STEPS = [(G.video || G.preview) && ['video', 'Video', 'Para empezar, con sonido'], G.wrapped && ['wrapped', 'Tu Wrapped', 'Tu año en la SoloQ'], ['votar', 'Votación', `${D.categories.length} categorías`], CLIPS.length && ['clips', 'Mejor clip', `Ordena los ${CLIPS.length}`]].filter(Boolean);
+    document.querySelector('.eyebrow').textContent = 'Organización LeagueUch';
+    addEventListener('hashchange', route); route();
+  }
+  const route = () => { const k = location.hash.slice(1); show(['votar', 'clips'].includes(k) && has(k) && can(k) ? k : 'inicio'); };
+  function show(st){
+    if (document.body.dataset.st === 'clips' && st !== 'clips') $('c-now').innerHTML = '';
+    document.body.dataset.st = st; closePick(); scrollTo(0, 0);
+    const nx = (STEPS.find(s => !done(s[0])) || [])[0], fresh = nx === STEPS[0][0];
+    $('acts').innerHTML = `<ol class="acts">${STEPS.map((s, i) => `<li><button data-go="${s[0]}" ${can(s[0]) ? '' : 'disabled'}><i>${ROMAN[i]}</i><b>${s[1]}</b><span>${done(s[0]) ? 'Listo' : s[2]}</span></button></li>`).join('')}</ol>
+      ${nx ? `<button class="btn-gold" data-go="${nx}">${fresh ? 'Empezar' : 'Continuar'}</button>` : '<p class="lead">Ya hiciste todo. Gracias por este año.</p>'}${G.preview ? '<p class="pv">Vista previa: todavía no está abierto para la organización.</p>' : ''}`;
+    $('steps').style.display = st === 'inicio' ? 'none' : ''; $('steps').innerHTML = STEPS.map(s => `<button data-go="${s[0]}" class="${s[0] === st ? 'on' : ''}" ${can(s[0]) ? '' : 'disabled'}>${s[1]}</button>`).join('');
+    document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => step(b.dataset.go));
+    if (st === 'clips'){ if (!PLAY) PLAY = CLIPS[0].id; drawClips(); playClip(PLAY, false); }
+  }
+  function step(k){
+    if (!k) return show('inicio');
+    if (k === 'video') return film();
+    if (k === 'wrapped') return location.href = 'wrapped.html';
+    if (location.hash === '#' + k) route(); else location.hash = k;
+  }
+  /* Video a pantalla completa; al terminar pasa solo a lo siguiente */
+  const ytApi = () => YTP = YTP || new Promise((ok, no) => { if (window.YT && window.YT.Player) return ok(window.YT); window.onYouTubeIframeAPIReady = () => ok(window.YT); const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { YTP = null; no(); }; document.head.appendChild(s); });
+  function endFilm(){ if (!$('film').classList.contains('on')) return; mark('video'); $('film').classList.remove('on'); $('f-box').innerHTML = ''; document.body.style.overflow = ''; step(after('video')); }
+  function film(){
+    const box = $('f-box'), m = G.video && media(G.video), fail = () => { if (!$('film').classList.contains('on')) return; $('f-skip').textContent = 'Continuar'; box.innerHTML = `<div class="none"><p>No se pudo cargar el video.<br><a href="${esc(G.video)}" target="_blank" rel="noopener" style="text-decoration:underline">Ábrelo en otra pestaña</a></p></div>`; };
+    $('film').classList.add('on'); document.body.style.overflow = 'hidden'; $('f-skip').textContent = 'Saltar video'; $('f-skip').focus({ preventScroll: true });
+    if (!m){ box.innerHTML = '<div class="none"><p>Aquí va tu video, a pantalla completa.<br>Al terminar, pasa solo al Wrapped.</p></div>'; $('f-skip').textContent = 'Continuar'; return; }
+    if (m.yt){ box.innerHTML = '<div id="f-yt"></div>';
+      ytApi().then(Y => { if ($('f-yt')) new Y.Player('f-yt', { videoId: m.yt, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3 }, events: { onReady: e => e.target.playVideo(), onStateChange: e => { if (e.data === 0) endFilm(); }, onError: fail } }); }).catch(fail); return; }
+    if (m.tw){ box.innerHTML = player(G.video, true); return; }
+    const v = document.createElement('video'); v.src = m.file; v.controls = v.playsInline = true; v.onended = endFilm; v.onerror = fail; box.replaceChildren(v); v.play().catch(() => {});
+  }
+  $('f-skip').addEventListener('click', endFilm);
+  const player = (url, auto) => { const m = media(url), a = auto ? 1 : 0;
+    if (m.yt) return `<iframe src="https://www.youtube-nocookie.com/embed/${m.yt}?autoplay=${a}&rel=0&playsinline=1" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Clip"></iframe>`;
+    if (m.tw) return `<iframe src="https://clips.twitch.tv/embed?clip=${m.tw}&parent=${location.hostname}&autoplay=${!!a}" allow="autoplay; fullscreen" allowfullscreen title="Clip"></iframe>`;
+    return `<video src="${esc(m.file)}" controls playsinline ${a ? 'autoplay' : 'preload="metadata"'}></video>`; };
+  function playClip(id, auto){ const c = CLIPS.find(x => x.id === id); PLAY = id;
+    $('c-now').innerHTML = `<div class="scr">${c.demo ? '<p>Aquí se ve el clip</p>' : player(c.url, auto)}</div><h3>${esc(c.title)}</h3>${c.by ? `<div class="by">${esc(c.by)}</div>` : ''}`;
+    document.querySelectorAll('.clip').forEach(el => el.classList.toggle('play', el.dataset.id === id)); }
+  const thumb = c => { const m = c.demo ? {} : media(c.url); return m.yt ? `<img src="https://i.ytimg.com/vi/${m.yt}/mqdefault.jpg" alt="">` : m.file ? `<video src="${esc(m.file)}#t=1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''; };
+  function drawClips(){
+    const n = CLIPS.length;
+    if (!$('c-list').children.length){
+      $('c-list').innerHTML = CLIPS.map(c => `<div class="clip" data-id="${esc(c.id)}"><button class="see" aria-label="Ver ${esc(c.title)}"><span class="th">${thumb(c)}<u>▶</u></span><span><b>${esc(c.title)}</b>${c.by ? `<small>${esc(c.by)}</small>` : ''}</span></button>
+        <div class="pos" role="group" aria-label="Lugar de ${esc(c.title)}">${RANK.map((_, i) => `<button data-p="${i}">${i + 1}.º</button>`).join('')}</div></div>`).join('');
+      document.querySelectorAll('.clip').forEach(el => { const id = el.dataset.id; el.querySelector('.see').onclick = () => playClip(id, true); el.querySelectorAll('.pos button').forEach(b => b.onclick = () => place(id, +b.dataset.p)); });
+    }
+    document.querySelectorAll('.clip').forEach(el => el.querySelectorAll('.pos button').forEach((b, i) => { const on = RANK[i] === el.dataset.id; b.classList.toggle('on', on); b.classList.toggle('used', !!RANK[i]); b.setAttribute('aria-pressed', on); }));
+    const left = RANK.filter(x => !x).length, sent = G.clipVote && G.clipVote.join() === RANK.join();
+    $('c-p').textContent = sent ? 'Tu orden está enviado. Eso fue todo, gracias por este año.' : left === n ? 'Mira los clips y dale un lugar a cada uno. El 1.º es el mejor.' : left ? `Te ${left === 1 ? 'falta 1 clip' : `faltan ${left} clips`} por ordenar.` : G.clipVote ? 'Cambiaste el orden. Reenvíalo para que cuente.' : 'Los tienes todos. Envía tu orden para que cuente.';
+    $('c-send').textContent = sent ? 'Enviado ✓' : G.clipVote ? 'Reenviar mi orden' : 'Enviar mi orden'; $('c-send').disabled = !!left || sent;
+  }
+  // Un lugar por clip: si ya estaba ocupado, los dos intercambian. El último que queda se pone solo.
+  function place(id, p){
+    const from = RANK.indexOf(id), other = RANK[p];
+    if (from === p) RANK[p] = null;
+    else { RANK[p] = id; if (from >= 0) RANK[from] = other;
+      const free = RANK.indexOf(null), rest = CLIPS.filter(c => !RANK.includes(c.id)); if (rest.length === 1 && free >= 0 && RANK.filter(x => !x).length === 1) RANK[free] = rest[0].id; }
+    try { localStorage.setItem(seenKey('orden'), JSON.stringify(RANK)); } catch (e) {} drawClips();
+  }
+  $('c-send').addEventListener('click', async () => {
+    if (CLIPS[0].demo) return toast('Faltan los clips: esto es solo una muestra.');
+    $('c-send').disabled = true; try { await SQC.api('/awards/clips', { method:'POST', body:{ ranking: RANK } }); } catch (e) { toast(e.message || 'No se pudo enviar', true); drawClips(); return; }
+    G.clipVote = [...RANK]; drawClips(); sparkle(); toast('Orden enviado. Gracias.');
+  });
+
   (async function load(){
     const tok = (() => { try { return localStorage.getItem('sqc_token'); } catch (e) { return null; } })();
     const closed = html => { $('gate').style.display = ''; $('gate').innerHTML = html; document.querySelector('.sec-h').style.display = 'none'; document.querySelector('.note').style.display = 'none'; document.querySelector('.facts').style.display = 'none'; };
     if (!tok){ closed('<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>. Inicia sesión con tu cuenta para votar.</p><a class="btn-gold" href="cuenta.html">Iniciar sesión</a>'); return; }
     try { D = await SQC.api('/awards'); }
-    catch (e) { closed(/organizaci/i.test(e.message || '') ? '<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>.</p>' : '<p>No se pudo cargar la votación. Intenta de nuevo en un momento.</p>'); return; }
+    catch (e) { closed(/disponible/i.test(e.message || '') ? '<p>Los LeagueUch Awards <b>todavía no abren</b>. Vuelve pronto.</p>' : /organizaci/i.test(e.message || '') ? '<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>.</p>' : '<p>No se pudo cargar la votación. Intenta de nuevo en un momento.</p>'); return; }
     D.votes = D.votes || {}; D.candidates.forEach(c => byId[c.id] = c);
     D.sent = D.submitted ? JSON.parse(JSON.stringify(D.votes)) : null;
     try { const dr = JSON.parse(localStorage.getItem(DKEY()) || 'null'); if (dr && typeof dr === 'object') D.votes = dr; } catch (e) {}
     render();
+    if (D.gala && canVote()) startGala();
   })();
 </script>
 </body>

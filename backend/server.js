@@ -3132,13 +3132,20 @@ const LU_AWARDS = [
   { id:'pala',       name:'Más alérgico a la pala',   icon:'🪏', desc:'Le hace el quite a la pala como nadie.' },
 ];
 const LU_AWARDS_BY_ID = Object.fromEntries(LU_AWARDS.map(a => [a.id, a]));
-// Vista previa: por ahora solo la ven estos usuarios (1 = SionAntisionista, 13 = Maio, 8 = matotomatoxd). Vaciar el Set para abrirla a toda la org.
+// Vista previa: por ahora solo la ven estos usuarios (1 = SionAntisionista, 13 = Maio, 8 = matotomatoxd). Al resto se le abre con la gala.
 const LU_AWARDS_PREVIEW = new Set([1, 13, 8]);
+// La gala (video → Wrapped → votación → mejor clip) se abre sola a la hora guardada en tool_state 'awards:gala'
+// (tools/awards-gala.js). Antes de esa hora solo la ven las vistas previas.
+const LU_WRAPPED_PREVIEW = new Set([1]);   // recorrido completo antes de abrir: solo SionAntisionista
+async function luGala(uid){
+  const r = await q1("SELECT data FROM tool_state WHERE id='awards:gala'"), d = (r && r.data) || {};
+  const open = !!d.opensAt && Date.now() >= Date.parse(d.opensAt);
+  return { open, video: d.video || null, clips: Array.isArray(d.clips) ? d.clips : [], full: !!uid && (open || LU_WRAPPED_PREVIEW.has(uid)), vote: !!uid && (open || LU_AWARDS_PREVIEW.has(uid)) };
+}
 async function awardsGate(req, res, next){
-  if (!LU_AWARDS_PREVIEW.size) return next();
-  const uid = await optionalUid(req);
-  if (uid && LU_AWARDS_PREVIEW.has(uid)) return next();
-  res.status(403).json({ error:'Solo para jugadores de la organización', orgOnly: true });
+  try { req.gala = await luGala(await optionalUid(req)); } catch (e) { return next(e); }
+  if (req.gala.vote) return next();
+  res.status(403).json({ error:'Todavía no está disponible', orgOnly: true });
 }
 // Papeleta completa: un voto solo cuenta si tiene TODAS las categorías (se envía de una vez con /api/awards/submit).
 const luComplete = rows => LU_AWARDS.every(a => rows.some(r => r.category === a.id));
@@ -3151,7 +3158,20 @@ app.get('/api/awards', orgOnly, awardsGate, wrap(async (req, res) => {   // solo
   const all = await q('SELECT user_id, category FROM awards_votes');
   const byU = {}; all.forEach(r => (byU[r.user_id] = byU[r.user_id] || []).push(r));
   const voters = Object.values(byU).filter(luComplete).length;
-  res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, submitted: luComplete(mine), voters });
+  const g = req.gala; let gala = null;
+  if (g.full){ const cv = await q1('SELECT ranking FROM awards_clips WHERE user_id=$1', [me]), ids = g.clips.map(c => c.id);
+    gala = { preview: !g.open, video: g.video, wrapped: !!(await q1('SELECT 1 ok FROM wrapped WHERE user_id=$1', [me])), clips: g.clips.map(c => ({ id: c.id, url: c.url, title: c.title, by: c.by || null })),
+      clipVote: cv && cv.ranking.length === ids.length && cv.ranking.every(i => ids.includes(i)) ? cv.ranking : null }; }
+  res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, submitted: luComplete(mine), voters, gala });
+}));
+// Mejor clip: cada persona ordena TODOS los clips (después de enviar su votación).
+app.post('/api/awards/clips', auth, orgOnly, awardsGate, wrap(async (req, res) => {
+  const ids = req.gala.full ? req.gala.clips.map(c => c.id) : [], rank = Array.isArray(req.body && req.body.ranking) ? req.body.ranking.map(String) : [];
+  if (!ids.length) return res.status(400).json({ error:'Los clips todavía no están disponibles' });
+  if (rank.length !== ids.length || new Set(rank).size !== ids.length || !rank.every(i => ids.includes(i))) return res.status(400).json({ error:'Ordena todos los clips' });
+  if (!luComplete(await q('SELECT category FROM awards_votes WHERE user_id=$1', [req.user.id]))) return res.status(400).json({ error:'Primero envía tu votación' });
+  await q('INSERT INTO awards_clips (user_id, ranking) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET ranking=EXCLUDED.ranking, updated_at=now()', [req.user.id, rank]);
+  res.json({ ok:true });
 }));
 // Envía la papeleta COMPLETA (todas las categorías). Reemplaza la anterior si ya había votado.
 app.post('/api/awards/submit', auth, orgOnly, awardsGate, wrap(async (req, res) => {
@@ -3176,18 +3196,15 @@ app.post('/api/awards/submit', auth, orgOnly, awardsGate, wrap(async (req, res) 
   res.json({ ok:true });
 }));
 // ---- LeagueUch Wrapped 2026: el año de cada jugador. Solo la org; se calcula con tools/wrapped-build.js. ----
-// Vista previa: por ahora solo SionAntisionista. Vaciar el Set para abrirlo a toda la org.
-const LU_WRAPPED_PREVIEW = new Set([1]);
 app.get('/api/wrapped', orgOnly, wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const me = await optionalUid(req);
-  if (!me || (LU_WRAPPED_PREVIEW.size && !LU_WRAPPED_PREVIEW.has(me))) return res.status(403).json({ error:'Todavía no está disponible', orgOnly: true });
-  if (req.query.resumen){ const r = await q1("SELECT name, data->'n' n, data#>>'{champs,top,0,c}' champ FROM wrapped WHERE user_id=$1", [me]); return res.json(r ? { ok: true, ...r } : { ok: false }); }   // para el popup de la portada
+  if (!(await luGala(me)).full) return res.status(403).json({ error:'Todavía no está disponible', orgOnly: true });
   const people = await q('SELECT w.name, w.user_id, u.avatar FROM wrapped w LEFT JOIN users u ON u.id = w.user_id ORDER BY lower(w.name)');
   const mine = people.find(p => p.user_id === me), want = String(req.query.de || '').slice(0, 60), name = want || (mine && mine.name);
   const w = name && await q1('SELECT name, user_id, data, built_at FROM wrapped WHERE name=$1', [name]);
   if (want && !w) return res.status(404).json({ error:'Ese jugador no tiene Wrapped' });
-  res.json({ me: mine ? mine.name : null, people: people.map(p => ({ name: p.name, avatar: p.avatar || null })), wrapped: w ? { name: w.name, ...w.data, builtAt: w.built_at } : null, awards: !LU_AWARDS_PREVIEW.size || LU_AWARDS_PREVIEW.has(me) });
+  res.json({ me: mine ? mine.name : null, people: people.map(p => ({ name: p.name, avatar: p.avatar || null })), wrapped: w ? { name: w.name, ...w.data, builtAt: w.built_at } : null, awards: true });
 }));
 app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
   const nick = {}; for (const u of await q('SELECT id, nickname FROM users')) nick[u.id] = u.nickname;
@@ -3198,7 +3215,10 @@ app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
   const out = LU_AWARDS.map(a => { const t = {};
     rows.filter(r => r.category === a.id).forEach(r => { const k = (a.duo ? [...r.picks].sort((x, y) => x - y) : r.picks).map(i => nick[i] || '?').join(' + '); t[k] = (t[k] || 0) + 1; });
     return { id: a.id, name: a.name, results: Object.entries(t).map(([who, n]) => ({ who, n })).sort((x, y) => y.n - x.n) }; });
-  res.json({ voters: done.size, incomplete: Object.keys(byU).length - done.size, categories: out });
+  // clips: 5 puntos al primero, 4 al segundo… (con 5 clips)
+  const gc = (await luGala(null)).clips, cr = (await q('SELECT ranking FROM awards_clips')).filter(r => r.ranking.length === gc.length && gc.every(c => r.ranking.includes(c.id)));
+  const clips = gc.map(c => ({ id: c.id, title: c.title, by: c.by || null, points: cr.reduce((a, r) => a + gc.length - r.ranking.indexOf(c.id), 0), firsts: cr.filter(r => r.ranking[0] === c.id).length })).sort((a, b) => b.points - a.points || b.firsts - a.firsts);
+  res.json({ voters: done.size, incomplete: Object.keys(byU).length - done.size, categories: out, clipVoters: cr.length, clips });
 }));
 app.get('/api/confessions', auth, wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');

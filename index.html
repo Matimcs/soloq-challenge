@@ -660,11 +660,6 @@
   #pat-popup.hidden{ display:none; }
   #pat-popup.aw-pop{ width:min(268px, calc(100vw - 24px)); border:1px solid rgba(217,180,106,.35); border-radius:4px; box-shadow:0 24px 60px rgba(0,0,0,.6);
     background:radial-gradient(260px 160px at 50% -40px, rgba(43,86,190,.55), transparent 70%), linear-gradient(180deg,#071a45,#030c24); }
-  #pat-popup.wr-pop{ width:min(262px, calc(100vw - 24px)); min-height:330px; display:flex; background:#070a1a; border-color:rgba(242,238,228,.2); } #pat-popup.wr-pop.hidden{ display:none; }
-  .wr-bg{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:58% 20%; } .wr-x{ position:absolute; top:4px; right:4px; width:38px; height:38px; z-index:2; color:#fff; }
-  .wr-in{ position:relative; margin-top:auto; width:100%; padding:70px 16px 16px; color:#f2eee4; background:linear-gradient(transparent, rgba(7,10,26,.95) 45%); }
-  .wr-t{ font-size:13px; font-weight:700; } .wr-n{ font-size:29px; font-weight:800; letter-spacing:-.03em; line-height:1.1; margin-top:4px; } .wr-in p{ font-size:13px; line-height:1.4; margin:6px 0 13px; }
-  .wr-b{ display:block; padding:12px; border-radius:8px; background:#1237c4; color:#fff; font-weight:800; font-size:14px; text-align:center; text-decoration:none; } .wr-b:hover{ background:#1c46e0; }
   .aw-in{ position:relative; padding:26px 22px 20px; text-align:center; }
   .aw-x{ position:absolute; top:10px; right:10px; width:26px; height:26px; border-radius:50%; background:none; border:1px solid rgba(255,255,255,.12); color:rgba(226,232,245,.6); cursor:pointer; font-size:11px; }
   .aw-x:hover{ color:#fff; border-color:rgba(217,180,106,.4); }
@@ -2361,9 +2356,6 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
   let org = false, myId = null; if (tok && window.SQC){ try { const u = await SQC.me(); org = !!(u && !u.external); myId = u && u.id; } catch (e) {} }
   if (org && initNavidad(myId)) return;   // broma de Navidad: ocupa el lugar del popup normal hasta el 26-dic
   // Awards: solo a quien el servidor le abre la votación (por ahora vista previa); al resto de la org, el de Maio.
-  // Wrapped: va antes que los Awards, hasta que cada uno vea el suyo completo (el servidor decide a quién se le abre).
-  if (org){ let seen = false; try { seen = localStorage.getItem('wrapped26Seen') === '1'; } catch (e) {}
-    if (!seen){ try { const d = await SQC.api('/wrapped?resumen=1'); if (d && d.ok) return initWrapped(d); } catch (e) {} } }
   if (org){ let aw = null; try { aw = await SQC.api('/awards'); } catch (e) {} if (aw) initAwards(aw); else initMaio(); }
   else if (!done) initInvite();
 })();
@@ -2466,8 +2458,8 @@ function initAwards(d){
   box.innerHTML = `<div class="aw-in"><button class="aw-x" id="aw-x" title="Cerrar">✕</button>
       <div class="aw-eb">Votación abierta</div><div class="aw-rule"><b></b></div>
       <div class="aw-t1">LeagueUch</div><div class="aw-t2">Awards</div><div class="aw-y">2026</div>
-      <p class="aw-msg">El LeagueUch del año, la mochila más pesada, el dúo inseparable y once categorías más.</p>
-      <a class="aw-btn" href="awards.html">Votar ahora</a>
+      <p class="aw-msg">${d.gala ? 'Un video, tu Wrapped del año, la votación y el mejor clip.' : 'El LeagueUch del año, la mochila más pesada, el dúo inseparable y once categorías más.'}</p>
+      <a class="aw-btn" href="awards.html">${d.gala ? (d.gala.clipVote ? 'Volver a verlo' : d.submitted ? 'Votar el mejor clip' : 'Entrar') : 'Votar ahora'}</a>
       <div class="aw-cnt" id="aw-count"></div>
     </div>`;
   (function(){ const n = d.categories.filter(c => (d.votes[c.id] || []).length).length; const el = document.getElementById('aw-count');
@@ -2475,19 +2467,6 @@ function initAwards(d){
   let reopenT = null;
   const open = () => box.classList.remove('hidden');
   document.getElementById('aw-x').addEventListener('click', () => { try { localStorage.setItem(CKEY, String(Date.now())); } catch (e) {} box.classList.add('hidden'); clearTimeout(reopenT); reopenT = setTimeout(open, CLOSE_TTL); });
-  let closedAt = 0; try { closedAt = +localStorage.getItem(CKEY) || 0; } catch (e) {}
-  const remaining = CLOSE_TTL - (Date.now() - closedAt);
-  if (closedAt && remaining > 0){ box.classList.add('hidden'); reopenT = setTimeout(open, remaining); } else open();
-}
-/* ===== Popup (solo org): LeagueUch Wrapped 2026 → wrapped.html ===== */
-function initWrapped(d){
-  const box = document.getElementById('pat-popup'); if (!box) return;
-  const CLOSE_TTL = 30 * 60 * 1000, CKEY = 'wrappedClosed';   // tras cerrarla, reaparece a los 30 min
-  box.classList.add('wr-pop');
-  box.innerHTML = `<img class="wr-bg" src="https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${encodeURIComponent(d.champ)}_0.jpg" alt=""><button class="pat-x wr-x" id="wr-x" aria-label="Cerrar">✕</button>
-    <div class="wr-in"><div class="wr-t">LeagueUch Wrapped 2026</div><div class="wr-n">${Number(d.n).toLocaleString('es-CL')} partidas</div><p>y varias cosas que preferirías no saber, ${esc(d.name)}.</p><a class="wr-b" href="wrapped.html">Ver mi año</a></div>`;
-  let reopenT = null; const open = () => box.classList.remove('hidden');
-  document.getElementById('wr-x').addEventListener('click', () => { try { localStorage.setItem(CKEY, String(Date.now())); } catch (e) {} box.classList.add('hidden'); clearTimeout(reopenT); reopenT = setTimeout(open, CLOSE_TTL); });
   let closedAt = 0; try { closedAt = +localStorage.getItem(CKEY) || 0; } catch (e) {}
   const remaining = CLOSE_TTL - (Date.now() - closedAt);
   if (closedAt && remaining > 0){ box.classList.add('hidden'); reopenT = setTimeout(open, remaining); } else open();

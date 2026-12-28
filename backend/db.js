@@ -304,6 +304,12 @@ async function init(){
       updated_at TIMESTAMPTZ DEFAULT now(),
       PRIMARY KEY (user_id, category)
     );
+    -- Mejor clip: un orden completo por persona (ids de clip, del 1.º al último).
+    CREATE TABLE IF NOT EXISTS awards_clips (
+      user_id    INTEGER PRIMARY KEY,
+      ranking    TEXT[] NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT now()
+    );
     -- LeagueUch Wrapped: resumen del año ya calculado, uno por jugador (lo llena tools/wrapped-build.js).
     CREATE TABLE IF NOT EXISTS wrapped (
       name     TEXT PRIMARY KEY,
