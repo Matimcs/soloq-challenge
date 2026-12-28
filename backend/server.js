@@ -3206,6 +3206,14 @@ app.get('/api/wrapped', orgOnly, wrap(async (req, res) => {
   if (want && !w) return res.status(404).json({ error:'Ese jugador no tiene Wrapped' });
   res.json({ me: mine ? mine.name : null, people: people.map(p => ({ name: p.name, avatar: p.avatar || null })), wrapped: w ? { name: w.name, ...w.data, builtAt: w.built_at } : null, awards: true });
 }));
+// Música del Wrapped: solo para quien ya puede verlo. Se lee una vez de la base y queda en memoria.
+const LU_MUSIC = new Map();
+app.get('/api/wrapped/musica/:n', orgOnly, wrap(async (req, res) => {
+  if (!(await luGala(await optionalUid(req))).full) return res.status(403).json({ error:'Todavía no está disponible' });
+  const n = parseInt(req.params.n, 10) || 0;
+  if (!LU_MUSIC.has(n)){ const r = n > 0 && n < 10 && await q1('SELECT data FROM wrapped_music WHERE n=$1', [n]); if (!r) return res.status(404).json({ error:'No existe' }); LU_MUSIC.set(n, r.data); }
+  res.set({ 'Cache-Control': 'private, max-age=604800', 'Vary': 'Authorization', 'Content-Type': 'audio/mp4' }); res.send(LU_MUSIC.get(n));
+}));
 app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
   const nick = {}; for (const u of await q('SELECT id, nickname FROM users')) nick[u.id] = u.nickname;
   const all = await q('SELECT user_id, category, picks FROM awards_votes');

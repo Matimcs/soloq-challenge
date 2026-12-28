@@ -468,6 +468,7 @@
   const ytApi = () => YTP = YTP || new Promise((ok, no) => { if (window.YT && window.YT.Player) return ok(window.YT); window.onYouTubeIframeAPIReady = () => ok(window.YT); const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { YTP = null; no(); }; document.head.appendChild(s); });
   function endFilm(){ if (!$('film').classList.contains('on')) return; mark('video'); $('film').classList.remove('on'); $('f-box').innerHTML = ''; document.body.style.overflow = ''; step(after('video')); }
   function film(){
+    if (G.wrapped) fetch('/api/wrapped/musica/1', { headers: { Authorization: 'Bearer ' + localStorage.getItem('sqc_token') } }).then(r => r.blob()).catch(() => {});   // deja lista la música del Wrapped
     const box = $('f-box'), m = G.video && media(G.video), fail = () => { if (!$('film').classList.contains('on')) return; $('f-skip').textContent = 'Continuar'; box.innerHTML = `<div class="none"><p>No se pudo cargar el video.<br><a href="${esc(G.video)}" target="_blank" rel="noopener" style="text-decoration:underline">Ábrelo en otra pestaña</a></p></div>`; };
     $('film').classList.add('on'); document.body.style.overflow = 'hidden'; $('f-skip').textContent = 'Saltar video'; $('f-skip').focus({ preventScroll: true });
     if (!m){ box.innerHTML = '<div class="none"><p>Aquí va tu video, a pantalla completa.<br>Al terminar, pasa solo al Wrapped.</p></div>'; $('f-skip').textContent = 'Continuar'; return; }

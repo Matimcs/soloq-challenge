@@ -317,6 +317,8 @@ async function init(){
       data     JSONB NOT NULL,
       built_at TIMESTAMPTZ DEFAULT now()
     );
+    -- Música del Wrapped (tools/wrapped-musica.js), en orden.
+    CREATE TABLE IF NOT EXISTS wrapped_music (n INTEGER PRIMARY KEY, data BYTEA NOT NULL);
     CREATE TABLE IF NOT EXISTS confessions (
       id         SERIAL PRIMARY KEY,
       user_id    INTEGER,

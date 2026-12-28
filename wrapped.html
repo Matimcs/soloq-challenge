@@ -24,6 +24,7 @@
   .segs{ position:absolute; z-index:6; top:calc(14px + env(safe-area-inset-top)); left:calc(var(--u)*4); right:calc(var(--u)*4); display:flex; gap:5px; }
   .segs button{ flex:1; height:18px; display:flex; align-items:center; } .segs button::before{ content:''; flex:1; height:4px; border-radius:2px; background:currentColor; opacity:.3; } .segs button.on::before{ opacity:1; }
   .top{ position:absolute; z-index:6; top:calc(34px + env(safe-area-inset-top)); left:calc(var(--u)*4); right:calc(var(--u)*4 - 12px); display:flex; align-items:center; justify-content:space-between; font-size:15px; font-weight:700; }
+  .top > div{ display:flex; } .top button{ width:44px; height:44px; display:grid; place-items:center; } .top button[hidden]{ display:none; } .top svg{ width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; } .top .x{ display:none; } .top .off .x{ display:block; } .top .off .w{ display:none; }
   .top a{ width:44px; height:44px; display:grid; place-items:center; text-decoration:none; font-size:19px; }
   .mv{ position:absolute; z-index:6; right:calc(var(--u)*4); bottom:calc(var(--u)*2.6); display:flex; gap:10px; }
   .mv button{ width:54px; height:54px; border-radius:50%; font-size:22px; background:var(--nb, var(--hueso)); color:var(--nf, var(--tinta)); } .mv button:disabled{ opacity:.3; cursor:default; }
@@ -202,9 +203,10 @@ function build(){
   const cyc = ['b', 'a', 'd']; let q = 0, prev = ''; S.forEach((s, i) => { if (!s[1]){ let t = cyc[q++ % 3]; const nx = S[i + 1] && S[i + 1][1]; for (let k = 0; k < 3 && (t === prev || t === nx); k++) t = cyc[q++ % 3]; s[1] = t; } prev = s[1]; if (!/full|champ|fin/.test(s[0]) && i % 2) s[0] += ' flip'; });
   SL = S;
   $('stage').innerHTML = `${S.map(s => `<section class="s ${s[0]}" style="${css(TH[s[1]])}">${s[2]}</section>`).join('')}
-    <div class="segs" id="segs">${S.map((_, i) => `<button aria-label="Ir a la lámina ${i + 1}"></button>`).join('')}</div><div class="top" id="top"><span>${esc(o.name)}</span><a href="${D.awards ? 'awards.html' : 'index.html'}" aria-label="Salir">✕</a></div>
+    <div class="segs" id="segs">${S.map((_, i) => `<button aria-label="Ir a la lámina ${i + 1}"></button>`).join('')}</div><div class="top" id="top"><span>${esc(o.name)}</span><div><button id="b-snd" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="w" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.3a8 8 0 0 1 0 11.4"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button><a href="${D.awards ? 'awards.html' : 'index.html'}" aria-label="Salir">✕</a></div></div>
     <div class="mv" id="mv"><button id="b-prev" aria-label="Anterior">←</button><button id="b-next" aria-label="Siguiente">→</button></div>
     <div class="pick" id="pick"><h2>¿El año de quién?<button id="p-x" aria-label="Cerrar">✕</button></h2><div>${D.people.map(p => `<button class="pp" data-n="${esc(p.name)}">${face(p.name)}<span>${esc(p.name)}</span></button>`).join('')}</div></div>`;
+  paintSnd(); $('b-snd').onclick = () => { MUTE = !MUTE; try { localStorage.setItem('wrapped26Mute', MUTE ? '1' : ''); } catch (e) {} MUTE ? AU.pause() : play(); paintSnd(); };
   $('b-prev').onclick = () => go(I - 1); $('b-next').onclick = () => go(I + 1); $('a-share').onclick = share; $('a-other').onclick = () => $('pick').classList.add('on'); $('p-x').onclick = () => $('pick').classList.remove('on');
   document.querySelectorAll('#segs button').forEach((b, i) => b.onclick = () => go(i));
   document.querySelectorAll('.pp').forEach(b => b.onclick = () => { I = 0; load(b.dataset.n); });
@@ -223,6 +225,16 @@ function go(i){
 }
 function count(sec){ const el = sec.querySelector('[data-count]'); if (!el) return; const to = +el.dataset.count, end = N(to, 0); if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden){ el.textContent = end; return; }
   const t0 = performance.now(), f = t => { const k = Math.min(1, (t - t0) / 1100); el.textContent = N(Math.round(to * (1 - Math.pow(1 - k, 4))), 0); if (k < 1 && sec.classList.contains('on')) requestAnimationFrame(f); else el.textContent = end; }; requestAnimationFrame(f); setTimeout(() => { el.textContent = end; }, 1400); }
+
+/* música: "Lo Que Soy", después California, y vuelve a empezar. Si el navegador no deja que parta sola, parte con el primer clic o tecla */
+const AU = new Audio(), VOL = .5; let MUTE = false, TRK = 0; const SONG = {}; try { MUTE = localStorage.getItem('wrapped26Mute') === '1'; } catch (e) {}
+AU.volume = VOL;
+const song = n => SONG[n] = SONG[n] || fetch('/api/wrapped/musica/' + n, { headers: { Authorization: 'Bearer ' + localStorage.getItem('sqc_token') } }).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => URL.createObjectURL(b)).catch(() => { delete SONG[n]; return null; });
+function paintSnd(){ const b = $('b-snd'); if (!b) return; b.hidden = !TRK; b.classList.toggle('off', MUTE); b.setAttribute('aria-label', MUTE ? 'Activar la música' : 'Silenciar la música'); }
+function play(){ if (TRK && !MUTE && AU.paused) AU.play().catch(() => {}); }
+async function track(n){ const u = await song(n) || (n !== 1 && await song(n = 1)); if (!u) return; TRK = n; AU.src = u; paintSnd(); play(); }
+AU.addEventListener('playing', () => { if (TRK === 1) song(2); }); AU.addEventListener('ended', () => track(TRK === 1 ? 2 : 1));
+['click', 'keydown'].forEach(e => addEventListener(e, x => { if (!(x.target.closest && x.target.closest('#b-snd'))) play(); }, true));
 
 /* imagen para compartir */
 const TN = { CHALLENGER:'Challenger', GRANDMASTER:'Gran Maestro', MASTER:'Maestro', DIAMOND:'Diamante', EMERALD:'Esmeralda', PLATINUM:'Platino', GOLD:'Oro', SILVER:'Plata', BRONZE:'Bronce', IRON:'Hierro' };
@@ -254,7 +266,7 @@ async function load(name){
   if (!tok) return msg('El Wrapped es solo para la organización.<br>Inicia sesión para ver el tuyo.<a class="btn" href="cuenta.html">Iniciar sesión</a>');
   try { D = await SQC.api('/wrapped' + (name ? '?de=' + encodeURIComponent(name) : '')); } catch (e) { return msg(`${esc(e.message || 'No se pudo cargar. Intenta de nuevo en un momento.')}<a class="btn" href="index.html">Volver al ranking</a>`); }
   W = D.wrapped; D.people.forEach(p => FACE[p.name] = p.avatar); if (!W) return msg('Este año no tenemos partidas tuyas para armar tu Wrapped.<a class="btn" href="index.html">Volver al ranking</a>');
-  build();
+  build(); if (!TRK) track(1);
 }
 /* clic en cualquier parte avanza (en el tercio izquierdo, retrocede); también rueda, flechas y espacio */
 const picking = () => $('pick') && $('pick').classList.contains('on');
