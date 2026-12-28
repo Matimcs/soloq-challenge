@@ -59,10 +59,11 @@ function computeWrapped(rows, all, who){
     // gente: compañeros y rivales de la org, y campeones de línea
     const mate = {}, foe = {}, lane = {};
     a.forEach(x => { const g = byM[x.mid] || [], me = g.find(p => p.pu === x.pu); if (!me) return;
-      const seen = new Set(); g.forEach(p => { const w = who[p.pu]; if (!w || w === name || seen.has(w + p.t)) return; seen.add(w + p.t); const m = p.t === me.t ? mate : foe; (m[w] = m[w] || []).push(x); });
+      const seen = new Set(); g.forEach(p => { const w = who[p.pu]; if (!w || w === name || seen.has(w + p.t)) return; seen.add(w + p.t); if (p.t === me.t) (x.mt = x.mt || []).push(w); const m = p.t === me.t ? mate : foe; (m[w] = m[w] || []).push(x); });
       const op = g.find(p => p.t !== me.t && p.pos === me.pos && me.pos); if (op) (lane[champ(op.ch)] = lane[champ(op.ch)] || []).push(x); });
     const L = m => Object.entries(m).map(([k, g]) => ({ who: k, n: g.length, w: sum(g, x => x.w ? 1 : 0), wr: wr(g) })).sort((x, y) => y.n - x.n || y.wr - x.wr);
     const mates = L(mate), foes = L(foe), ln = L(lane).filter(x => x.n >= Math.max(4, Math.min(8, Math.round(N * .015))));
+    o._mates = mates; o._foes = foes; o._lane = L(lane);
     o.mates = mates.slice(0, 4); o.foes = foes.slice(0, 3); o.mateGames = new Set([].concat(...Object.values(mate)).map(x => x.mid)).size;
     o.lane = { nemesis: ln.slice().sort((x, y) => x.wr - y.wr || y.n - x.n)[0] || null, victim: ln.slice().sort((x, y) => y.wr - x.wr || y.n - x.n)[0] || null };
     if (o.lane.nemesis && o.lane.nemesis.wr >= 50) o.lane.nemesis = null; if (o.lane.victim && o.lane.victim.wr <= 50) o.lane.victim = null;
@@ -80,4 +81,23 @@ function computeWrapped(rows, all, who){
   for (const k in out) delete out[k]._r;
   return out;
 }
-module.exports = { computeWrapped, champ };
+/* Datos de cada lámina personal. `kind` viene del guion: two | champ:X | org:métrica(-) | dots:qué | pool | clock | week | day:big | run | games:penta | duo:nombre | cal
+   mine: las partidas de esa persona, ya pasadas por computeWrapped · W: el resultado completo */
+function sceneData(kind, name, mine, W){
+  const o = W[name], [t, a, b] = kind.split(':'), g = mine.slice().sort((x, y) => x.gs - y.gs), wl = q => q.map(x => x.w ? 1 : 0).join('');
+  const lite = x => ({ ch: champ(x.ch), k: x.k, d: x.d, a: x.a, w: !!x.w, at: x.gs });
+  if (t === 'champ'){ const q = g.filter(x => champ(x.ch) === a); if (!q.length) throw new Error('sin partidas con ' + a); return { t, c: a, s: wl(q), wr: wr(q) }; }
+  if (t === 'duo'){ const q = g.filter(x => (x.mt || []).includes(a)); if (!q.length) throw new Error('sin partidas con ' + a); return { t, who: a, s: wl(q) }; }
+  if (t === 'org'){ const low = a.endsWith('-'), m = a.replace(/-$/, ''), key = { steals100: 'steals', requeue0: 'requeue' }[m] || m;
+    const l = Object.keys(W).filter(k => W[k].rank[key] && (W[k].n >= 50 || k === name)).map(k => [k, W[k].rank[key].v]).sort((x, y) => low ? x[1] - y[1] || (x[0] === name ? -1 : 1) : y[1] - x[1]);
+    const i = l.findIndex(x => x[0] === name); if (i < 0) throw new Error('sin métrica ' + key); return { t, m: key, low, pos: i + 1, of: l.length, list: i < 8 ? l.slice(0, 8) : [...l.slice(0, 7), l[i]] }; }
+  if (t === 'dots'){ const F = { night: x => x.h < 6, nodeath: x => x.d === 0, hp1: x => x.c.survivedSingleDigitHpCount > 0, pink: x => x.f.visionWardsBoughtInGame > 0, champ: x => champ(x.ch) === b }[a], q = a === 'pink' ? g.filter(x => x.pos !== 'UTILITY') : g; return { t, s: q.map(x => F(x) ? 1 : 0).join('') }; }
+  if (t === 'pool') return { t, list: Object.entries(group(g, x => champ(x.ch))).map(([c, q]) => [c, q.length]).sort((x, y) => y[1] - x[1]) };
+  if (t === 'day') return { t: 'list', games: g.filter(x => x.day === o.days.big.day).map(lite) };
+  if (t === 'run') return { t: 'list', games: g.slice().sort((x, y) => x.e - y.e).filter(x => x.e >= o.streak.w.from && x.e <= o.streak.w.to).map(lite) };
+  if (t === 'games') return { t: 'games', games: g.filter(x => x.penta).map(lite) };
+  if (t === 'cal'){ const d = {}; g.forEach(x => d[x.day] = (d[x.day] || 0) + 1); return { t, days: d }; }
+  if (t === 'clock' || t === 'week') return { t };
+  throw new Error('lámina desconocida: ' + kind);
+}
+module.exports = { computeWrapped, sceneData, champ };
