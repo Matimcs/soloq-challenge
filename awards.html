@@ -291,19 +291,21 @@
     CUR_I = D.categories.findIndex(c => c.id === cid); CUR = D.categories[CUR_I]; SEL = [...((D.votes || {})[cid] || [])];
     $('m-n').textContent = CUR_I === 0 ? 'Premio mayor' : ROMAN[CUR_I]; $('m-t').textContent = CUR.name; $('m-d').textContent = CUR.desc; $('m-q').value = '';
     $('m-clear').style.display = SEL.length ? '' : 'none';
+    const pb = $('m-people'); pb.onpointermove = pb.onpointerdown = pb.onclick = null; pb.scrollTop = 0;
     drawPeople(); $('ov').classList.add('on'); setTimeout(() => $('m-q').focus(), 50);
   }
   function drawPeople(){
     const need = CUR.duo ? 2 : 1, qy = $('m-q').value.trim().toLowerCase();
-    // Más mentalista: la única opción es Elba (muchas veces)
-    const elba = D.candidates.find(c => c.nick.toLowerCase() === 'elba');
-    const pool = (CUR.id === 'mentalista' && elba) ? Array(60).fill(elba) : D.candidates;
-    $('m-people').innerHTML = pool.filter(c => !qy || c.nick.toLowerCase().includes(qy)).map(c => {
-      const self = !CUR.duo && c.id === D.me;
+    // Más mentalista: Elba va primero (aunque busques a otro) y su recuadro se pone delante de cualquiera que intentes elegir
+    const elba = CUR.id === 'mentalista' ? D.candidates.find(c => c.nick.toLowerCase() === 'elba') : null;
+    const pool = D.candidates.filter(c => c !== elba && (!qy || c.nick.toLowerCase().includes(qy))); if (elba) pool.unshift(elba);
+    $('m-people').innerHTML = pool.map(c => {
+      const self = !CUR.duo && c.id === D.me && c !== elba;
       return `<button class="person ${SEL.includes(c.id) ? 'sel' : ''}" data-id="${c.id}" ${self ? 'disabled title="No puedes votarte a ti mismo"' : ''}>${ring(c)}<span>${esc(c.nick)}</span></button>`;
     }).join('') || '<p style="grid-column:1/-1;text-align:center;padding:24px;font-family:var(--serif);font-style:italic;font-size:18px;color:var(--muted)">Nadie con ese nombre.</p>';
     $('m-hint').textContent = CUR.duo ? (SEL.length === 2 ? 'Dúo elegido' : `Elige a dos · ${SEL.length} de 2`) : (SEL.length ? (byId[SEL[0]] || {}).nick : 'Elige a un nominado');
     $('m-ok').disabled = SEL.length !== need;
+    if (elba) return chaseElba(elba.id);
     document.querySelectorAll('.person[data-id]').forEach(b => b.addEventListener('click', () => {
       const id = +b.dataset.id;
       if (SEL.includes(id)) SEL = SEL.filter(x => x !== id);
@@ -311,6 +313,28 @@
       else { SEL.push(id); if (SEL.length > 2) SEL.shift(); }
       drawPeople();
     }));
+  }
+  // Elba persigue al puntero: intercambia su lugar con el recuadro al que apuntas. Con toque o teclado pasa lo mismo al presionar.
+  function chaseElba(id){
+    const box = $('m-people'), me = box.querySelector(`.person[data-id="${id}"]`), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const slide = (el, from) => { const to = el.getBoundingClientRect(); if (calm || !el.animate) return;
+      el.animate([{ transform:`translate(${from.left - to.left}px, ${from.top - to.top}px)` }, { transform:'none' }], { duration: 160, easing: 'cubic-bezier(.2,.9,.3,1.2)' }); };
+    const swap = other => { if (!other || other === me) return;
+      const a = me.getBoundingClientRect(), b = other.getBoundingClientRect(), mark = document.createComment('');
+      me.replaceWith(mark); other.replaceWith(me); mark.replaceWith(other); slide(me, a); slide(other, b); };
+    const under = e => { const x = e.clientX, y = e.clientY;   // por posición en la grilla (no por el elemento que se está moviendo)
+      const r = box.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+      let best = null, bd = Infinity; const br = r.top - box.scrollTop + box.clientTop, bl = r.left + box.clientLeft;
+      box.querySelectorAll('.person').forEach(el => { const cx = bl + el.offsetLeft - box.offsetLeft + el.offsetWidth / 2, cy = br + el.offsetTop - box.offsetTop + el.offsetHeight / 2, d = Math.hypot(x - cx, y - cy);
+        if (d < bd){ bd = d; best = el; } }); return best; };
+    const pick = () => { SEL = [id]; box.querySelectorAll('.person').forEach(el => el.classList.toggle('sel', el === me)); $('m-hint').textContent = (byId[id] || {}).nick; $('m-ok').disabled = false; };
+    box.onpointermove = e => { if (e.pointerType !== 'touch') swap(under(e)); };
+    // Se elige al SOLTAR y por posición: así el clic no se pierde si los recuadros se están moviendo (en el celular, deslizar no elige)
+    box.onpointerdown = e => { if (e.button) return; const t = under(e); if (!t) return; const x = e.clientX, y = e.clientY; if (e.pointerType !== 'touch') swap(t);
+      const off = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', off, true); };
+      const up = u => { off(); if (CUR && CUR.id === 'mentalista' && Math.hypot(u.clientX - x, u.clientY - y) < 30){ swap(under(u) || t); pick(); } };
+      addEventListener('pointerup', up, true); addEventListener('pointercancel', off, true); };
+    box.onclick = e => { if (e.detail) return; const el = e.target.closest('.person'); if (el){ swap(el); pick(); me.focus(); } };   // teclado
   }
   const closePick = () => $('ov').classList.remove('on');
   // Borrador local (por usuario) hasta enviar la papeleta completa

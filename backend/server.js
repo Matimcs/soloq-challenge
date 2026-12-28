@@ -3163,7 +3163,7 @@ app.post('/api/awards/submit', auth, orgOnly, awardsGate, wrap(async (req, res) 
     const picks = [...new Set((Array.isArray(body[cat.id]) ? body[cat.id] : []).map(Number).filter(Number.isInteger))];
     if (!picks.length) return res.status(400).json({ error: 'Te falta votar en: ' + cat.name });
     if (picks.length !== (cat.duo ? 2 : 1)) return res.status(400).json({ error: cat.name + ': ' + (cat.duo ? 'elige a 2 jugadores' : 'elige a 1 jugador') });
-    if (!cat.duo && picks.includes(req.user.id)) return res.status(400).json({ error: cat.name + ': no puedes votarte a ti mismo' });
+    if (!cat.duo && picks.includes(req.user.id) && !(cat.id === 'mentalista' && elba)) return res.status(400).json({ error: cat.name + ': no puedes votarte a ti mismo' });
     if (cat.id === 'mentalista' && elba && picks[0] !== elba.id) return res.status(400).json({ error:'En Más mentalista solo se puede votar por Elba' });
     if (!picks.every(i => valid.has(i))) return res.status(400).json({ error: cat.name + ': jugador inválido' });
     rows.push({ cat: cat.id, picks });
@@ -3174,6 +3174,20 @@ app.post('/api/awards/submit', auth, orgOnly, awardsGate, wrap(async (req, res) 
            ON CONFLICT (user_id, category) DO UPDATE SET picks=EXCLUDED.picks, updated_at=now()`, [req.user.id, JSON.stringify(rows)]);
   await q('DELETE FROM awards_votes WHERE user_id=$1 AND NOT (category = ANY($2::text[]))', [req.user.id, LU_AWARDS.map(a => a.id)]);
   res.json({ ok:true });
+}));
+// ---- LeagueUch Wrapped 2026: el año de cada jugador. Solo la org; se calcula con tools/wrapped-build.js. ----
+// Vista previa: por ahora solo SionAntisionista. Vaciar el Set para abrirlo a toda la org.
+const LU_WRAPPED_PREVIEW = new Set([1]);
+app.get('/api/wrapped', orgOnly, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  const me = await optionalUid(req);
+  if (!me || (LU_WRAPPED_PREVIEW.size && !LU_WRAPPED_PREVIEW.has(me))) return res.status(403).json({ error:'Todavía no está disponible', orgOnly: true });
+  if (req.query.resumen){ const r = await q1("SELECT name, data->'n' n, data#>>'{champs,top,0,c}' champ FROM wrapped WHERE user_id=$1", [me]); return res.json(r ? { ok: true, ...r } : { ok: false }); }   // para el popup de la portada
+  const people = await q('SELECT w.name, w.user_id, u.avatar FROM wrapped w LEFT JOIN users u ON u.id = w.user_id ORDER BY lower(w.name)');
+  const mine = people.find(p => p.user_id === me), want = String(req.query.de || '').slice(0, 60), name = want || (mine && mine.name);
+  const w = name && await q1('SELECT name, user_id, data, built_at FROM wrapped WHERE name=$1', [name]);
+  if (want && !w) return res.status(404).json({ error:'Ese jugador no tiene Wrapped' });
+  res.json({ me: mine ? mine.name : null, people: people.map(p => ({ name: p.name, avatar: p.avatar || null })), wrapped: w ? { name: w.name, ...w.data, builtAt: w.built_at } : null, awards: !LU_AWARDS_PREVIEW.size || LU_AWARDS_PREVIEW.has(me) });
 }));
 app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
   const nick = {}; for (const u of await q('SELECT id, nickname FROM users')) nick[u.id] = u.nickname;

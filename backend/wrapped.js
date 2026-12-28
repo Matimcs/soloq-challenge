@@ -1,0 +1,83 @@
+// LeagueUch Wrapped 2026: calcula el resumen del año de cada jugador (todas sus cuentas juntas).
+// Función pura: recibe las partidas ya leídas y devuelve un objeto por jugador. La usa tools/wrapped-build.js.
+const TZ = 'America/Santiago';
+const PINGS = { allInPings:'All in', assistMePings:'Ayúdame', commandPings:'Orden', dangerPings:'Peligro', enemyMissingPings:'¿Dónde están?', enemyVisionPings:'Visión enemiga', getBackPings:'Retrocede', holdPings:'Espera', needVisionPings:'Falta visión', onMyWayPings:'Voy en camino', pushPings:'Empuja', retreatPings:'Retirada', basicPings:'Ping simple', visionClearedPings:'Visión limpia' };
+const champ = c => c === 'FiddleSticks' ? 'Fiddlesticks' : c;
+const fmtP = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', hourCycle:'h23' });
+const parts = t => { const o = {}; fmtP.formatToParts(new Date(t)).forEach(p => o[p.type] = p.value); return { day: `${o.year}-${o.month}-${o.day}`, h: +o.hour }; };
+const sum = (a, f) => a.reduce((x, y) => x + (Number(f(y)) || 0), 0);
+const pct = (a, b) => b ? Math.round(1000 * a / b) / 10 : 0;
+const wr = a => pct(sum(a, x => x.w ? 1 : 0), a.length);
+const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
+const group = (a, f) => { const m = {}; a.forEach(x => { const k = f(x); if (k != null && k !== '') (m[k] = m[k] || []).push(x); }); return m; };
+const game = x => ({ id: x.mid, ch: champ(x.ch), k: x.k, d: x.d, a: x.a, w: !!x.w, dur: x.dur, at: x.e, cs: x.cs, dmg: x.dm, share: Math.round(100 * (x.c.teamDamagePercentage || 0)) });
+
+/* rows: [{ who, mid, pu, ch, pos, w, k, d, a, cs, dm, v, penta, dur, e(ms fin), gs(ms inicio), cs10, sk, f:{participante}, c:{challenges} }]
+   all:  [{ mid, pu, ch, pos, t, w }] los 10 de cada partida · who: pu -> jugador */
+function computeWrapped(rows, all, who){
+  const byM = group(all, x => x.mid), out = {};
+  const by = group(rows.filter(r => r.dur >= 300), r => r.who);
+  for (const name in by){
+    const a = by[name].sort((x, y) => x.gs - y.gs), N = a.length, o = out[name] = { n: N };
+    a.forEach(x => { const p = parts(x.gs); x.h = p.h; x.day = p.day; x.wd = new Date(p.day + 'T12:00:00Z').getUTCDay(); });
+    const T = sum(a, x => x.dur), dead = sum(a, x => x.f.totalTimeSpentDead), K = sum(a, x => x.k), D = sum(a, x => x.d), A = sum(a, x => x.a), wins = a.filter(x => x.w), loss = a.filter(x => !x.w);
+    Object.assign(o, { w: wins.length, l: loss.length, wr: wr(a), from: a[0].e, to: a[N - 1].e, sec: T, accts: new Set(a.map(x => x.pu)).size, k: K, d: D, a: A, kda: r2((K + A) / Math.max(1, D)) });
+    // días
+    const days = group(a, x => x.day), dk = Object.keys(days).sort(), big = dk.reduce((b, k) => days[k].length > days[b].length ? k : b, dk[0]);
+    let run = 1, best = 1, end = dk[0]; for (let i = 1; i < dk.length; i++){ run = (Date.parse(dk[i]) - Date.parse(dk[i - 1])) === 864e5 ? run + 1 : 1; if (run > best){ best = run; end = dk[i]; } }
+    o.days = { n: dk.length, streak: best, streakEnd: end, big: { day: big, n: days[big].length, w: sum(days[big], x => x.w ? 1 : 0), sec: sum(days[big], x => x.dur) } };
+    // horas y días de la semana
+    const H = Array(24).fill(0), HW = Array(24).fill(0); a.forEach(x => { H[x.h]++; if (x.w) HW[x.h]++; });
+    const night = a.filter(x => x.h < 6), rest = a.filter(x => x.h >= 6);
+    o.hours = { all: H, w: HW, peak: H.indexOf(Math.max(...H)), night: { n: night.length, pct: pct(night.length, N), wr: wr(night), restWr: wr(rest) } };
+    o.week = [0,1,2,3,4,5,6].map(d => { const g = a.filter(x => x.wd === d); return { n: g.length, wr: wr(g) }; });
+    // campeones
+    const cs = Object.entries(group(a, x => champ(x.ch))).map(([c, g]) => ({ c, n: g.length, wr: wr(g), kda: r2((sum(g, x => x.k) + sum(g, x => x.a)) / Math.max(1, sum(g, x => x.d))), sec: sum(g, x => x.dur) })).sort((x, y) => y.n - x.n || y.wr - x.wr);
+    const minC = Math.max(5, Math.min(15, Math.round(N * .03))), el = cs.filter(c => c.n >= minC);
+    o.champs = { distinct: cs.length, top: cs.slice(0, 5), once: cs.filter(c => c.n === 1).length, min: minC,
+      best: el.length > 1 ? el.slice().sort((x, y) => y.wr - x.wr || y.n - x.n)[0] : null, worst: el.filter(c => c.wr < 50).sort((x, y) => x.wr - y.wr || y.n - x.n)[0] || null };
+    const pos = Object.entries(group(a, x => x.pos)).map(([p, g]) => ({ p, n: g.length, pct: pct(g.length, N), wr: wr(g) })).sort((x, y) => y.n - x.n); o.pos = pos;
+    const sup = pos[0].p === 'UTILITY';
+    // mejor y peor partida
+    const sc = x => x.k + x.a * (x.pos === 'UTILITY' ? .8 : .45) - x.d * 1.3 + (x.c.teamDamagePercentage || 0) * 22 + (x.penta ? 12 : 0) + (x.f.quadraKills ? 4 : 0);
+    const bad = x => x.d * 1.6 - x.k * 1.4 - x.a * .7 + (x.dur < 1500 ? 2 : 0);
+    const bg = wins.filter(x => x.dur >= 900).sort((x, y) => sc(y) - sc(x))[0], wg = loss.filter(x => x.dur >= 900).sort((x, y) => bad(y) - bad(x))[0];
+    o.best = bg && game(bg); o.worst = wg && game(wg);
+    o.long = game(a.slice().sort((x, y) => y.dur - x.dur)[0]);
+    // rachas
+    const st = { w: { n: 0 }, l: { n: 0 } }; let cur = [], cw = null; a.slice().sort((x, y) => x.e - y.e).forEach(x => { if (x.w !== cw){ cur = []; cw = x.w; } cur.push(x); const s = st[cw ? 'w' : 'l']; if (cur.length > s.n){ s.n = cur.length; s.from = cur[0].e; s.to = x.e; } }); o.streak = st;
+    // tilt: la siguiente partida (menos de 30 min después) según cómo salió la anterior
+    const after = { w: [], l: [], l3: [] }; let ls = 0, reqL = 0;
+    for (let i = 0; i < N; i++){ const x = a[i], y = a[i + 1]; ls = x.w ? 0 : ls + 1; if (!y) break; const soon = y.gs - x.e < 30 * 6e4; if (soon){ (x.w ? after.w : after.l).push(y); if (!x.w) reqL++; if (ls >= 3) after.l3.push(y); } }
+    o.tilt = { requeue: pct(reqL, loss.length), afterL: { n: after.l.length, wr: wr(after.l) }, afterW: { n: after.w.length, wr: wr(after.w) }, afterL3: { n: after.l3.length, wr: wr(after.l3) } };
+    // muerto, pings y detalles
+    o.dead = { sec: dead, pct: pct(dead, T), long: Math.max(...a.map(x => x.f.longestTimeSpentLiving || 0)), noDeath: a.filter(x => x.d === 0).length };
+    const pg = Object.keys(PINGS).map(k => ({ k: PINGS[k], n: sum(a, x => x.f[k]) })).sort((x, y) => y.n - x.n), pt = sum(pg, x => x.n); o.pings = { total: pt, per: r1(pt / N), top: pg.slice(0, 3) };
+    const fl = x => (x.f.summoner1Id === 4 ? x.f.summoner1Casts : 0) + (x.f.summoner2Id === 4 ? x.f.summoner2Casts : 0);
+    o.misc = { flash: sum(a, fl), pinks: sum(a, x => x.f.visionWardsBoughtInGame), pinksNS: sum(a.filter(x => x.pos !== 'UTILITY'), x => x.f.visionWardsBoughtInGame), nNS: a.filter(x => x.pos !== 'UTILITY').length, minions: sum(a, x => x.cs), steals: sum(a, x => x.f.objectivesStolen), hp1: sum(a, x => x.c.survivedSingleDigitHpCount), fb: sum(a, x => x.f.firstBloodKill ? 1 : 0), penta: sum(a, x => x.penta), quadra: sum(a, x => x.f.quadraKills), triple: sum(a, x => x.f.tripleKills), solo: sum(a, x => x.sk), towers: sum(a, x => x.f.turretKills),
+      openNexus: wins.filter(x => x.c.hadOpenNexus > 0).length, saves: sum(a, x => x.c.saveAllyFromDeath), wards: sum(a, x => x.f.wardsPlaced), heal: sum(a, x => (x.f.totalHealsOnTeammates || 0) + (x.f.totalDamageShieldedOnTeammates || 0)), cc: sum(a, x => x.f.timeCCingOthers), ff: loss.filter(x => x.f.gameEndedInSurrender).length, ffPct: pct(loss.filter(x => x.f.gameEndedInSurrender).length, loss.length), gold: sum(a, x => x.f.goldEarned), dmg: sum(a, x => x.dm), maxK: Math.max(...a.map(x => x.k)), maxD: Math.max(...a.map(x => x.d)), maxA: Math.max(...a.map(x => x.a)), maxDmg: Math.max(...a.map(x => x.dm)) };
+    // gente: compañeros y rivales de la org, y campeones de línea
+    const mate = {}, foe = {}, lane = {};
+    a.forEach(x => { const g = byM[x.mid] || [], me = g.find(p => p.pu === x.pu); if (!me) return;
+      const seen = new Set(); g.forEach(p => { const w = who[p.pu]; if (!w || w === name || seen.has(w + p.t)) return; seen.add(w + p.t); const m = p.t === me.t ? mate : foe; (m[w] = m[w] || []).push(x); });
+      const op = g.find(p => p.t !== me.t && p.pos === me.pos && me.pos); if (op) (lane[champ(op.ch)] = lane[champ(op.ch)] || []).push(x); });
+    const L = m => Object.entries(m).map(([k, g]) => ({ who: k, n: g.length, w: sum(g, x => x.w ? 1 : 0), wr: wr(g) })).sort((x, y) => y.n - x.n || y.wr - x.wr);
+    const mates = L(mate), foes = L(foe), ln = L(lane).filter(x => x.n >= Math.max(4, Math.min(8, Math.round(N * .015))));
+    o.mates = mates.slice(0, 4); o.foes = foes.slice(0, 3); o.mateGames = new Set([].concat(...Object.values(mate)).map(x => x.mid)).size;
+    o.lane = { nemesis: ln.slice().sort((x, y) => x.wr - y.wr || y.n - x.n)[0] || null, victim: ln.slice().sort((x, y) => y.wr - x.wr || y.n - x.n)[0] || null };
+    if (o.lane.nemesis && o.lane.nemesis.wr >= 50) o.lane.nemesis = null; if (o.lane.victim && o.lane.victim.wr <= 50) o.lane.victim = null;
+    // mes a mes
+    o.months = Object.entries(group(a, x => x.day.slice(0, 7))).sort().map(([m, g]) => ({ m, n: g.length, wr: wr(g) }));
+    // tasas para comparar con la org
+    o._r = { games: N, hours: T / 3600, night: 100 * night.length / N, dawn: 100 * a.filter(x => x.h >= 6 && x.h < 12).length / N, kda: o.kda, kills: K / N, deathsLow: -D / N, deaths: D / N, assists: A / N, deadPct: 100 * dead / T, pings: pt / N, missing: sum(a, x => x.f.enemyMissingPings) / N, solo: o.misc.solo / N, pinks: o.misc.pinks / N, vision: 60 * sum(a, x => x.v) / T, steals: 100 * o.misc.steals / N, dmgShare: 100 * sum(a, x => x.c.teamDamagePercentage) / N, kp: 100 * sum(a, x => x.c.killParticipation) / N, fb: 100 * o.misc.fb / N, multi: 100 * (o.misc.quadra + o.misc.penta) / N, hp1: 100 * o.misc.hp1 / N, cs10: sup ? null : sum(a, x => x.cs10) / N, csmin: sup ? null : 60 * o.misc.minions / T, pool: cs.length / Math.sqrt(N), onetrick: 100 * cs[0].n / N, requeue: o.tilt.requeue, ff: o.misc.ffPct, wr: o.wr, perDay: N / dk.length, towers: o.misc.towers / N, cc: o.misc.cc / N, nexus: 100 * o.misc.openNexus / Math.max(1, wins.length), noDeath: 100 * o.dead.noDeath / N, saves: o.misc.saves / N, friends: 100 * o.mateGames / N, dur: T / N / 60 };
+  }
+  // puesto de cada uno en la org (solo quienes tienen 50+ partidas) y cuán lejos está del promedio
+  const pool = Object.keys(out).filter(k => out[k].n >= 50);
+  for (const m of Object.keys(Object.values(out)[0]._r)){
+    const v = pool.map(k => [k, out[k]._r[m]]).filter(x => x[1] != null).sort((x, y) => y[1] - x[1]), mu = sum(v, x => x[1]) / v.length, sd = Math.sqrt(sum(v, x => (x[1] - mu) ** 2) / v.length) || 1;
+    for (const k in out){ const x = out[k]._r[m]; if (x == null) continue; (out[k].rank = out[k].rank || {})[m] = { v: r2(x), avg: r2(mu), z: r2((x - mu) / sd), pos: pool.includes(k) ? v.findIndex(y => y[0] === k) + 1 : null, of: v.length }; }
+  }
+  for (const k in out) delete out[k]._r;
+  return out;
+}
+module.exports = { computeWrapped, champ };

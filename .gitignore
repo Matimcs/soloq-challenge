@@ -28,3 +28,6 @@ overlay/dist/
 overlay/roulette.js
 
 dist-opk/
+
+# Textos personales del Wrapped (se guardan en la base, no en el repo público)
+backend/wrapped-textos.local.json

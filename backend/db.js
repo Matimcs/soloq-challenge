@@ -304,6 +304,13 @@ async function init(){
       updated_at TIMESTAMPTZ DEFAULT now(),
       PRIMARY KEY (user_id, category)
     );
+    -- LeagueUch Wrapped: resumen del año ya calculado, uno por jugador (lo llena tools/wrapped-build.js).
+    CREATE TABLE IF NOT EXISTS wrapped (
+      name     TEXT PRIMARY KEY,
+      user_id  INTEGER,
+      data     JSONB NOT NULL,
+      built_at TIMESTAMPTZ DEFAULT now()
+    );
     CREATE TABLE IF NOT EXISTS confessions (
       id         SERIAL PRIMARY KEY,
       user_id    INTEGER,
