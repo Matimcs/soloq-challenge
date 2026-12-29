@@ -2357,7 +2357,7 @@ if (location.hash === '#live'){ const lt = document.querySelector('.tab-link[dat
   let org = false, myId = null; if (tok && window.SQC){ try { const u = await SQC.me(); org = !!(u && !u.external); myId = u && u.id; } catch (e) {} }
   if (org && initNavidad(myId)) return;   // broma de Navidad: ocupa el lugar del popup normal hasta el 26-dic
   // Awards: solo a quien el servidor le abre la votación (por ahora vista previa); al resto de la org, el de Maio.
-  if (org){ let aw = null; try { aw = await SQC.api('/awards'); } catch (e) {} if (aw) initAwards(aw); else initMaio(); }
+  if (org){ let aw = null; try { aw = await SQC.api('/awards'); } catch (e) {} if (aw && !(aw.gala && aw.gala.closed)) initAwards(aw); else initMaio(); }
   else if (!done) initInvite();
 })();
 /* ===== Broma de Navidad (solo org, hasta el 25-dic inclusive) =====
@@ -2457,9 +2457,9 @@ function initAwards(d){
   const CLOSE_TTL = 30 * 60 * 1000, CKEY = 'awardsClosed';   // tras cerrarla, reaparece a los 30 min
   box.classList.add('aw-pop');
   box.innerHTML = `<div class="aw-in"><button class="aw-x" id="aw-x" title="Cerrar">✕</button>
-      <div class="aw-eb">Votación abierta</div><div class="aw-rule"><b></b></div>
+      <div class="aw-eb">${d.gala && d.gala.closesAt && !d.gala.preview ? 'Hasta el ' + new Date(Date.parse(d.gala.closesAt) - 6e4).toLocaleDateString('es-CL', { timeZone:'America/Santiago', day:'numeric', month:'long' }) : 'Votación abierta'}</div><div class="aw-rule"><b></b></div>
       <div class="aw-t1">LeagueUch</div><div class="aw-t2">Awards</div><div class="aw-y">2026</div>
-      <p class="aw-msg">${d.gala ? 'Un video, tu Wrapped del año, la votación y el mejor clip.' : 'El LeagueUch del año, la mochila más pesada, el dúo inseparable y once categorías más.'}</p>
+      <p class="aw-msg">${d.gala ? 'Un video, tu Wrapped del año, la votación y el mejor clip.' : 'El LeagueUch del año, la mochila más pesada, el dúo inseparable y doce categorías más.'}</p>
       <a class="aw-btn" href="awards.html">${d.gala ? (d.gala.clipVote ? 'Volver a verlo' : d.submitted ? 'Votar el mejor clip' : 'Entrar') : 'Votar ahora'}</a>
       <div class="aw-cnt" id="aw-count"></div>
     </div>`;
