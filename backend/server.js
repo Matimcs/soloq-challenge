@@ -3120,6 +3120,7 @@ const LU_AWARDS = [
   { id:'mochila',    name:'La mochila más pesada',    icon:'🎒', desc:'Al que más hubo que cargar en la espalda.' },
   { id:'victima',    name:'Mayor víctima',            icon:'🎯', desc:'El blanco favorito de todas las bromas.' },
   { id:'coach',      name:'Mejor coach',              icon:'🧠', desc:'Explica, enseña y te hace mejor jugador.' },
+  { id:'staff',      name:'Mejor staff',              icon:'🛠️', desc:'Quien más se la juega para que la org funcione.', only:[15, 12, 4, 16] },   // Sunless, vijseia, Lacosabuena y Elba (users.id)
   { id:'companero',  name:'Mejor teammate',           icon:'🤝', desc:'En la Grieta: el que siempre quieres en tu equipo.' },
   { id:'amigo',      name:'Mejor amigo',              icon:'💙', desc:'Quien te cae mejor, dentro y fuera del juego.' },
   { id:'duo',        name:'Dúo inseparable',          icon:'👯', desc:'Dos que nunca hacen cola por separado.', duo:true },
@@ -3199,6 +3200,7 @@ app.post('/api/awards/submit', auth, orgOnly, awardsGate, wrap(async (req, res) 
     if (picks.length !== (cat.duo ? 2 : 1)) return res.status(400).json({ error: cat.name + ': ' + (cat.duo ? 'elige a 2 jugadores' : 'elige a 1 jugador') });
     if (!cat.duo && picks.includes(req.user.id) && !(cat.id === 'mentalista' && elba)) return res.status(400).json({ error: cat.name + ': no puedes votarte a ti mismo' });
     if (cat.id === 'mentalista' && elba && picks[0] !== elba.id) return res.status(400).json({ error:'En Más mentalista solo se puede votar por Elba' });
+    if (cat.only && !picks.every(i => cat.only.includes(i))) return res.status(400).json({ error: cat.name + ': solo se puede votar por el staff' });
     if (!picks.every(i => valid.has(i))) return res.status(400).json({ error: cat.name + ': jugador inválido' });
     rows.push({ cat: cat.id, picks });
   }

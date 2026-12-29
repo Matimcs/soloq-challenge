@@ -172,7 +172,8 @@
   @keyframes sp{ to{ transform:translate(var(--dx), var(--dy)); opacity:0; } }
 
   /* si la última fila queda con una sola tarjeta, ocupa todo el ancho */
-  @media (min-width:901px){ .grid > .cat:last-child:nth-child(3n+2){ grid-column:1 / -1; } }
+  @media (min-width:901px){ .grid > .cat:last-child:nth-child(3n+2){ grid-column:1 / -1; } .grid > .cat:last-child:nth-child(3n){ grid-column:span 2; } }
+  .people.few{ grid-template-columns:repeat(4, 1fr); padding-top:18px; padding-bottom:30px; } @media (max-width:600px){ .people.few{ grid-template-columns:repeat(2, 1fr); } }
   @media (max-width:900px){ .grid{ grid-template-columns:repeat(2, 1fr); } .grid > .cat:last-child:nth-child(2n){ grid-column:1 / -1; } }
   @media (max-width:600px){
     .grid{ grid-template-columns:minmax(0, 1fr); } .hero{ padding:62px 0 46px; } .fact{ padding:0 16px; } .fact b{ font-size:28px; }
@@ -355,7 +356,7 @@
   function openPick(cid){
     if (!canVote()) return;
     CUR_I = D.categories.findIndex(c => c.id === cid); CUR = D.categories[CUR_I]; SEL = [...((D.votes || {})[cid] || [])];
-    $('m-n').textContent = CUR_I === 0 ? 'Premio mayor' : ROMAN[CUR_I]; $('m-t').textContent = CUR.name; $('m-d').textContent = CUR.desc; $('m-q').value = '';
+    $('m-n').textContent = CUR_I === 0 ? 'Premio mayor' : ROMAN[CUR_I]; $('m-t').textContent = CUR.name; $('m-d').textContent = CUR.desc; $('m-q').value = ''; $('m-q').style.display = CUR.only ? 'none' : ''; $('m-people').classList.toggle('few', !!CUR.only);
     $('m-clear').style.display = SEL.length ? '' : 'none';
     const pb = $('m-people'); pb.onpointermove = pb.onpointerdown = pb.onclick = null; pb.scrollTop = 0;
     drawPeople(); $('ov').classList.add('on'); if (matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => $('m-q').focus(), 50);   // en el celular el teclado taparía a los jugadores
@@ -364,7 +365,7 @@
     const need = CUR.duo ? 2 : 1, qy = $('m-q').value.trim().toLowerCase();
     // Más mentalista: Elba va primero (aunque busques a otro) y su recuadro se pone delante de cualquiera que intentes elegir
     const elba = CUR.id === 'mentalista' ? D.candidates.find(c => c.nick.toLowerCase() === 'elba') : null;
-    const pool = D.candidates.filter(c => c !== elba && (!qy || c.nick.toLowerCase().includes(qy))); if (elba) pool.unshift(elba);
+    const pool = D.candidates.filter(c => c !== elba && (!CUR.only || CUR.only.includes(c.id)) && (!qy || c.nick.toLowerCase().includes(qy))); if (elba) pool.unshift(elba);
     $('m-people').innerHTML = pool.map(c => {
       const self = !CUR.duo && c.id === D.me && c !== elba;
       return `<button class="person ${SEL.includes(c.id) ? 'sel' : ''}" data-id="${c.id}" ${self ? 'disabled title="No puedes votarte a ti mismo"' : ''}>${ring(c)}<span>${esc(c.nick)}</span></button>`;
@@ -578,7 +579,7 @@
     try { const dr = JSON.parse(localStorage.getItem(DKEY()) || 'null'); if (dr && typeof dr === 'object') D.votes = dr; } catch (e) {}
     // un borrador viejo puede traer a alguien que ya no está (o un mentalista que no es Elba): se quita para que no falle el envío
     const elba = D.candidates.find(c => c.nick.toLowerCase() === 'elba');
-    D.categories.forEach(c => { const v = D.votes[c.id]; if (v && (!Array.isArray(v) || v.length !== (c.duo ? 2 : 1) || !v.every(i => byId[i]) || (c.id === 'mentalista' && elba && v[0] !== elba.id))) delete D.votes[c.id]; });
+    D.categories.forEach(c => { const v = D.votes[c.id]; if (v && (!Array.isArray(v) || v.length !== (c.duo ? 2 : 1) || !v.every(i => byId[i] && (!c.only || c.only.includes(i))) || (c.id === 'mentalista' && elba && v[0] !== elba.id))) delete D.votes[c.id]; });
     render();
     if (D.gala && canVote()) startGala();
     ready();
