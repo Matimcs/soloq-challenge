@@ -191,7 +191,7 @@
   .steps button.on{ color:var(--gold-hi); border-bottom-color:var(--gold); } .steps button:disabled{ opacity:.55; cursor:default; }
   .film{ position:fixed; inset:0; z-index:80; background:#000; display:none; } .film.on{ display:block; } .film > div, .film iframe, .film video{ position:absolute; inset:0; width:100%; height:100%; border:0; }
   .film .none{ height:100%; display:grid; place-content:center; text-align:center; padding:30px; font-family:var(--serif); font-size:26px; line-height:1.4; color:var(--muted); }
-  .film .skip{ position:absolute; z-index:2; top:max(16px, env(safe-area-inset-top)); right:18px; min-height:44px; padding:0 20px; border:1px solid rgba(255,255,255,.35); border-radius:2px; background:rgba(0,0,0,.6); color:#fff; font-family:var(--sans); font-size:14px; font-weight:600; cursor:pointer; }
+  .film .skip{ position:absolute; z-index:2; top:calc(64px + env(safe-area-inset-top)); right:18px; min-height:44px; padding:0 20px; border:1px solid rgba(255,255,255,.35); border-radius:2px; background:rgba(0,0,0,.6); color:#fff; font-family:var(--sans); font-size:14px; font-weight:600; cursor:pointer; }
   .film .skip:hover{ background:#000; border-color:#fff; }
   .clips{ display:grid; grid-template-columns:minmax(0, 1fr) 400px; gap:34px; align-items:start; } #st-clips{ max-width:1320px; padding-bottom:80px; }
   .now{ position:sticky; top:20px; } .now .scr{ position:relative; aspect-ratio:16/9; background:#000; border:1px solid var(--gold-line); } .now .scr > *{ position:absolute; inset:0; width:100%; height:100%; border:0; }
@@ -473,7 +473,8 @@
     $('film').classList.add('on'); document.body.style.overflow = 'hidden'; $('f-skip').textContent = 'Saltar video'; $('f-skip').focus({ preventScroll: true });
     if (!m){ box.innerHTML = '<div class="none"><p>Aquí va tu video, a pantalla completa.<br>Al terminar, pasa solo al Wrapped.</p></div>'; $('f-skip').textContent = 'Continuar'; return; }
     if (m.yt){ box.innerHTML = '<div id="f-yt"></div>';
-      ytApi().then(Y => { if ($('f-yt')) new Y.Player('f-yt', { videoId: m.yt, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3 }, events: { onReady: e => e.target.playVideo(), onStateChange: e => { if (e.data === 0) endFilm(); }, onError: fail } }); }).catch(fail); return; }
+      let cc = 0, n = 0;   // el video ya trae sus subtítulos: se apagan los automáticos de YouTube, que los recarga al partir (por eso se insiste unos segundos)
+      ytApi().then(Y => { if ($('f-yt')) new Y.Player('f-yt', { videoId: m.yt, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3 }, events: { onReady: e => e.target.playVideo(), onStateChange: e => { if (e.data === 0) return endFilm(); if (e.data === 1 && !cc) cc = setInterval(() => { if (++n > 20 || !$('f-yt')) return clearInterval(cc); try { e.target.unloadModule('captions'); } catch {} }, 500); }, onError: fail } }); }).catch(fail); return; }
     if (m.tw){ box.innerHTML = player(G.video, true); return; }
     const v = document.createElement('video'); v.src = m.file; v.controls = v.playsInline = true; v.onended = endFilm; v.onerror = fail; box.replaceChildren(v); v.play().catch(() => {});
   }
