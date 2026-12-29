@@ -3165,9 +3165,18 @@ app.get('/api/awards', orgOnly, awardsGate, wrap(async (req, res) => {   // solo
   const voters = Object.values(byU).filter(luComplete).length;
   let gala = null;
   if (g.full){ const cv = await q1('SELECT ranking FROM awards_clips WHERE user_id=$1 AND updated_at >= $2', [me, g.since]), ids = g.clips.map(c => c.id);
-    gala = { preview: !g.open, video: g.video, wrapped: !!(await q1('SELECT 1 ok FROM wrapped WHERE user_id=$1', [me])), clips: g.clips.map(c => ({ id: c.id, url: c.url, title: c.title, by: c.by || null })),
+    const media = new Set((await luMemo('media', 'SELECT id FROM awards_media')).map(r => r.id));   // clips guardados en la base: se ven sin la interfaz de YouTube encima
+    gala = { preview: !g.open, video: g.video, wrapped: !!(await q1('SELECT 1 ok FROM wrapped WHERE user_id=$1', [me])), clips: g.clips.map(c => ({ id: c.id, url: c.url, title: c.title, by: c.by || null, own: media.has(c.id) })),
       clipVote: cv && cv.ranking.length === ids.length && cv.ranking.every(i => ids.includes(i)) ? cv.ranking : null }; }
   res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, submitted: luComplete(mine), voters, gala });
+}));
+const LU_CLIPS = new Map();
+app.get('/api/awards/clip/:id', orgOnly, awardsGate, wrap(async (req, res) => {
+  const id = String(req.params.id); if (!req.gala.full || !req.gala.clips.some(c => c.id === id)) return res.status(404).json({ error:'No existe' });
+  if (!LU_CLIPS.has(id)) LU_CLIPS.set(id, q1('SELECT data FROM awards_media WHERE id=$1', [id]));
+  let clip = null; try { clip = await LU_CLIPS.get(id); } catch (e) { LU_CLIPS.delete(id); throw e; }
+  if (!clip){ LU_CLIPS.delete(id); return res.status(404).json({ error:'No existe' }); }
+  res.set({ 'Cache-Control': 'private, max-age=86400', 'Vary': 'Authorization', 'Content-Type': 'video/mp4' }); res.send(clip.data);
 }));
 // Mejor clip: cada persona ordena TODOS los clips (después de enviar su votación).
 app.post('/api/awards/clips', auth, orgOnly, awardsGate, wrap(async (req, res) => {

@@ -319,6 +319,7 @@ async function init(){
     );
     -- Música del Wrapped (tools/wrapped-musica.js), en orden.
     CREATE TABLE IF NOT EXISTS wrapped_music (n INTEGER PRIMARY KEY, data BYTEA NOT NULL);
+    CREATE TABLE IF NOT EXISTS awards_media (id TEXT PRIMARY KEY, data BYTEA NOT NULL);
     CREATE TABLE IF NOT EXISTS confessions (
       id         SERIAL PRIMARY KEY,
       user_id    INTEGER,
