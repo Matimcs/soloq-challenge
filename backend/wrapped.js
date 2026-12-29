@@ -107,7 +107,7 @@ const STYLE = ['kills', 'deaths', 'assists', 'deadPct', 'pings', 'missing', 'sol
 // lo que se muestra, por familias: de cada una sale a lo más un número, para no repetir lo mismo con otro nombre
 const FAM = { kills: 'a', dmgShare: 'a', solo: 'a', assists: 'b', kp: 'b', vision: 'c', pinks: 'c', saves: 'd', cc: 'd', deaths: 'e', deadPct: 'e', kda: 'e', noDeath: 'e', night: 'f', dawn: 'f', requeue: 'g', ff: 'h', perDay: 'i', pings: 'j', missing: 'j', fb: 'k', towers: 'l', steals: 'l', friends: 'm', onetrick: 'n', dur: 'o' };
 const SOLO_ALTO = ['saves', 'steals', 'dawn'];   // compartir un cero no dice nada: estas solo valen si los dos están por sobre el promedio
-function soulmates(rows, W, skip = []){
+function soulmates(rows, W, skip = [], fixed = {}){   // fixed: parejas ya decididas { quien: su alma gemela }; el resto se calcula
   const F = {}, by = group(rows.filter(r => r.dur >= 300), r => r.who), names = Object.keys(W).filter(k => !skip.includes(k));
   for (const k of names){ const g = by[k], n = g.length, ch = {}, po = {}, h = Array(24).fill(0);
     g.forEach(x => { const c = champ(x.ch); ch[c] = (ch[c] || 0) + 1; if (x.pos) po[x.pos] = (po[x.pos] || 0) + 1; for (const [d, w] of [[-1, .25], [0, .5], [1, .25]]) h[(x.h + d + 24) % 24] += w / n; });
@@ -118,7 +118,7 @@ function soulmates(rows, W, skip = []){
   for (const p in PESO) srt[p] = all.map(x => x[p]);
   const pr = (p, v) => srt[p].filter(x => x <= v).length / all.length;
   for (const a of names){
-    const best = big.filter(b => b !== a).map(b => { const r = raw(F[a], F[b]); return { b, s: Object.keys(PESO).reduce((s, k) => s + PESO[k] * pr(k, r[k]), 0) }; }).sort((x, y) => y.s - x.s)[0].b, A = F[a], B = F[best], seen = new Set();
+    const best = F[fixed[a]] ? fixed[a] : big.filter(b => b !== a).map(b => { const r = raw(F[a], F[b]); return { b, s: Object.keys(PESO).reduce((s, k) => s + PESO[k] * pr(k, r[k]), 0) }; }).sort((x, y) => y.s - x.s)[0].b, A = F[a], B = F[best], seen = new Set();
     const st = Object.keys(FAM).map(k => ({ k, x: W[a].rank[k], y: W[best].rank[k] })).filter(s => s.x && s.y && s.x.z * s.y.z > 0 && (s.x.z > 0 || !SOLO_ALTO.includes(s.k))).map(s => ({ k: s.k, up: s.x.z > 0, v: [s.x.v, s.y.v], f: Math.min(Math.abs(s.x.z), Math.abs(s.y.z)) - .6 * Math.abs(s.x.z - s.y.z) })).sort((x, y) => y.f - x.f).filter(s => !seen.has(FAM[s.k]) && seen.add(FAM[s.k])).slice(0, 4);
     const sh = Object.keys(A.ch).filter(c => A.ch[c] > 2 && B.ch[c] > 2).map(c => ({ c, m: Math.min(A.ch[c] / A.n, B.ch[c] / B.n) })).sort((x, y) => y.m - x.m).slice(0, 3).map(x => x.c);
     out[a] = { who: best, st, champs: sh };
