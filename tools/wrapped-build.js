@@ -86,7 +86,7 @@ function fill(t, o){
       const r = al.r.map(x => x.map(two)); al.p.forEach((k, i) => { SM[k].who = al.p[1 - i]; fx[k] = { p: al.t, r: r.map(([l, a, b]) => i ? [l, b, a] : [l, a, b]) }; }); } catch (e) { bad.push(id + ': ' + e.message); } }
   for (const k in SM){ const m = SM[k], back = SM[m.who].who, num = (v, d) => v.toLocaleString('es-CL', { maximumFractionDigits: d == null ? 1 : d });
     if (!T[m.who]){ bad.push('alma ' + k + ': ' + m.who + ' sin colores'); continue; }
-    W[k].soul = { who: m.who, c: T[m.who].c, back: back === k ? null : back, ch: m.champs.map(nm), p: null, r: m.st.map(s => { const [l, u = '', d] = LBL[s.k]; return [l, ...s.v.map(v => num(v, d) + u)]; }), ...(fx[k] || {}) };
+    W[k].soul = { who: m.who, c: T[m.who].c, back: back === k ? null : back, ch: m.champs.map(nm), p: null, r: m.st.map(s => { const [l, u = '', d] = LBL[s.k], fs = ['kills', 'solo', 'dmgShare', 'fb', 'towers'].includes(s.k) && [k, m.who].some(x => W[x].pos[0].p === 'UTILITY'); return [l + (fs ? ', fuera de support' : ''), ...s.v.map(v => num(v, d) + u)]; }), ...(fx[k] || {}) };
     if (W[k].soul.r.length < 3) bad.push('alma ' + k + ': pocas coincidencias'); }
   for (const k in W){ const o = W[k]; Object.keys(o).filter(x => x[0] === '_').forEach(x => delete o[x]);
     const sceneCh = (o.scenes || []).flatMap(s => [s.c, ...(s.games || []).map(g => g.ch), ...(s.t === 'pool' ? s.list.map(x => x[0]) : [])]);
