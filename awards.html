@@ -73,6 +73,9 @@
   .send-box h3{ font-family:var(--serif); font-weight:500; font-size:34px; }
   .send-box p{ font-family:var(--serif); font-style:italic; font-size:19px; color:var(--muted); margin-top:8px; line-height:1.45; }
   .send-box .btn-gold{ margin-top:22px; padding:15px 34px; }
+  .grid.quiet .cat{ animation:none; } .people{ overscroll-behavior:contain; }
+  .send-box .miss button{ background:none; border:none; padding:6px 4px; font:inherit; color:var(--gold-hi); cursor:pointer; } .send-box .miss button:hover{ text-decoration:underline; }
+  .now .scr.pz::after{ content:'▶'; position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); width:64px; height:64px; display:grid; place-items:center; padding-left:4px; border-radius:50%; background:rgba(4,14,38,.72); color:var(--gold-hi); font-size:22px; pointer-events:none; }
   .send-box .miss{ font-size:12px; color:var(--muted-2); margin-top:14px; line-height:1.7; }
 
   .gate{ max-width:560px; margin:0 auto 54px; text-align:center; padding:30px 28px; border:1px solid var(--gold-line); border-radius:4px; background:rgba(6,21,53,.5); }
@@ -172,8 +175,8 @@
   @media (min-width:901px){ .grid > .cat:last-child:nth-child(3n+2){ grid-column:1 / -1; } }
   @media (max-width:900px){ .grid{ grid-template-columns:repeat(2, 1fr); } .grid > .cat:last-child:nth-child(2n){ grid-column:1 / -1; } }
   @media (max-width:600px){
-    .grid{ grid-template-columns:1fr; } .hero{ padding:62px 0 46px; } .fact{ padding:0 16px; } .fact b{ font-size:28px; }
-    .progress{ border-radius:14px; } .cat{ min-height:0; } .mh, .mf{ padding-left:20px; padding-right:20px; } .search{ margin:0 20px 14px; } .people{ padding:6px 20px 16px; }
+    .grid{ grid-template-columns:minmax(0, 1fr); } .hero{ padding:62px 0 46px; } .fact{ padding:0 16px; } .fact b{ font-size:28px; }
+    .progress{ border-radius:14px; padding:9px 9px 9px 16px; gap:14px; } .progress .l{ display:none; } .progress .btn-gold{ letter-spacing:.1em; } .cat{ min-height:0; } .mh, .mf{ padding-left:20px; padding-right:20px; } .search{ margin:0 20px 14px; } .people{ padding:6px 20px 16px; }
   }
   /* ===== La gala: inicio → video → Wrapped → votación → mejor clip ===== */
   body:not([data-st="fin"]) #st-fin, body[data-st="fin"] #st-votar, body[data-st="fin"] .hero, body[data-st="fin"] .steps{ display:none !important; }
@@ -216,7 +219,8 @@
   header .user-pill, header .login-pill{ background:rgba(217,180,106,.1); border:1px solid var(--gold-line); color:var(--gold-hi); min-width:0; } header .user-pill .uava{ color:var(--gold-hi); }
   header .user-pill > span:last-child{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px; } header .download-pill{ display:none !important; }
   body.carga main{ visibility:hidden; }
-  @media (max-width:600px){ .steps{ gap:0 18px; padding:18px 0 24px; } .steps button{ font-size:17px; } .acts button{ grid-template-columns:34px 1fr; } .acts span{ grid-column:2; } .acts b{ font-size:24px; } #acts .btn-gold{ width:100%; justify-content:center; } }
+  @media (max-width:600px){ .steps{ gap:0 18px; padding:18px 0 24px; } .steps button{ font-size:17px; } .acts button{ grid-template-columns:34px 1fr; } .acts span{ grid-column:2; } .acts b{ font-size:24px; } #acts .btn-gold{ width:100%; justify-content:center; margin-top:22px; }
+    body[data-st="inicio"] .hero{ padding:26px 28px 40px; } body[data-st="inicio"] .hero > .lead, body[data-st="inicio"] .year svg{ display:none; } body[data-st="inicio"] .year{ margin-top:12px; } body[data-st="inicio"] .acts{ margin-top:22px; } body[data-st="inicio"] .acts button{ grid-template-columns:34px auto 1fr; padding:14px 4px; } body[data-st="inicio"] .acts span{ grid-column:auto; text-align:right; } }
   @media (prefers-reduced-motion:reduce){ *{ animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -344,6 +348,7 @@
         ${feat ? '<div class="laur"><svg class="laurel" viewBox="0 0 60 100"></svg><h3>' + esc(c.name) + '</h3><svg class="laurel r" viewBox="0 0 60 100"></svg></div>' : '<h3>' + esc(c.name) + '</h3>'}
         <p class="d">${esc(c.desc)}</p><div class="foot-c">${foot}</div></article>`;
     }).join('');
+    setTimeout(() => $('grid').classList.add('quiet'), 1600);   // la entrada se anima una vez, no en cada voto
     document.querySelectorAll('#grid svg.laurel').forEach(s => s.innerHTML = laurel());
     document.querySelectorAll('#grid [data-c]').forEach(b => b.addEventListener('click', () => openPick(b.dataset.c)));
   }
@@ -353,7 +358,7 @@
     $('m-n').textContent = CUR_I === 0 ? 'Premio mayor' : ROMAN[CUR_I]; $('m-t').textContent = CUR.name; $('m-d').textContent = CUR.desc; $('m-q').value = '';
     $('m-clear').style.display = SEL.length ? '' : 'none';
     const pb = $('m-people'); pb.onpointermove = pb.onpointerdown = pb.onclick = null; pb.scrollTop = 0;
-    drawPeople(); $('ov').classList.add('on'); setTimeout(() => $('m-q').focus(), 50);
+    drawPeople(); $('ov').classList.add('on'); if (matchMedia('(hover: hover) and (pointer: fine)').matches) setTimeout(() => $('m-q').focus(), 50);   // en el celular el teclado taparía a los jugadores
   }
   function drawPeople(){
     const need = CUR.duo ? 2 : 1, qy = $('m-q').value.trim().toLowerCase();
@@ -407,17 +412,17 @@
     $('progress').style.display = ''; $('progress').classList.toggle('sent', !!sentOk);
     $('p-n').textContent = n; $('p-bar').style.width = (n / total * 100) + '%';
     $('p-l').textContent = sentOk ? 'Votación enviada' : (D.sent ? 'Cambios sin enviar' : 'Tu votación');
-    $('p-send').textContent = sentOk ? 'Enviada ✓' : (D.sent ? 'Reenviar' : 'Enviar votación');
-    $('p-send').disabled = !full || sentOk;
+    $('p-send').textContent = sentOk ? 'Enviada ✓' : !full ? (n ? 'Siguiente' : 'Empezar') : (D.sent ? 'Reenviar' : 'Enviar votación');
+    $('p-send').disabled = !!sentOk;
     const box = $('send-box'); box.style.display = '';
-    const miss = D.categories.filter(c => !(D.votes[c.id] || []).length).map(c => c.name);
     $('s-h').textContent = sentOk ? 'Tu votación está enviada' : (full ? 'Todo listo' : 'Completa tu votación');
     $('s-p').textContent = sentOk ? 'Gracias por votar. Puedes cambiar cualquier categoría y volver a enviarla mientras la votación esté abierta.'
       : (full ? (D.sent ? 'Hiciste cambios. Reenvía tu votación para que cuenten.' : 'Elegiste en todas las categorías. Envía tu votación para que cuente.')
               : 'Tu votación solo se puede enviar cuando hayas elegido en todas las categorías.');
     $('s-send').textContent = sentOk ? 'Enviada ✓' : (D.sent ? 'Reenviar mi votación' : 'Enviar mi votación');
     $('s-send').disabled = !full || sentOk;
-    $('s-miss').innerHTML = full ? '' : 'Te falta: ' + miss.map(esc).join(' · ');
+    $('s-miss').innerHTML = full ? '' : 'Te falta: ' + D.categories.filter(c => !(D.votes[c.id] || []).length).map(c => `<button data-m="${c.id}">${esc(c.name)}</button>`).join(' · ');
+    $('s-miss').querySelectorAll('[data-m]').forEach(b => b.onclick = () => openPick(b.dataset.m));
   }
   function save(picks){
     if (picks.length) D.votes[CUR.id] = picks; else delete D.votes[CUR.id];
@@ -436,7 +441,8 @@
     render(); sparkle(); toast(first ? 'Votación enviada. Gracias.' : 'Votación actualizada.');
     if (G && first && has('clips')) setTimeout(() => step('clips'), 2200);
   }
-  $('p-send').addEventListener('click', send);
+  // Con categorías pendientes, el botón de la barra abre la siguiente sin votar; con todas, envía
+  $('p-send').addEventListener('click', () => { const L = D.categories, k = CUR ? CUR_I + 1 : 0, nx = [...L.slice(k), ...L.slice(0, k)].find(c => !(D.votes[c.id] || []).length); nx ? openPick(nx.id) : send(); });
   $('s-send').addEventListener('click', send);
   $('m-x').addEventListener('click', closePick);
   $('ov').addEventListener('click', e => { if (e.target.id === 'ov') closePick(); });
@@ -527,7 +533,7 @@
     const start = async () => {
       if (!v.src){ icon('<i>Cargando…</i>'); const u = await clipBlob(id); if (!here()) return; if (!u) return bad(); v.src = u; }
       try { await v.play(); } catch (e) { if (here() && e.name === 'NotAllowedError') icon('<u>▶</u>'); } };   // sin permiso para partir solo (iPhone): queda el botón
-    v.onplaying = () => { cv.hidden = true; }; v.onended = () => { icon('<u>▶</u>'); cv.hidden = false; }; v.onerror = bad;
+    v.onplaying = () => { cv.hidden = true; scr.classList.remove('pz'); }; v.onpause = () => scr.classList.toggle('pz', !v.ended); v.onended = () => { icon('<u>▶</u>'); cv.hidden = false; }; v.onerror = bad;
     v.onclick = () => v.paused ? v.play().catch(() => {}) : v.pause(); cv.onclick = start;
     if (auto) start(); else clipBlob(id).then(u => { if (u && here() && !v.src) v.src = u; }); }
   const thumb = c => { const m = c.demo ? {} : media(c.url); return m.yt ? `<img src="https://i.ytimg.com/vi/${m.yt}/mqdefault.jpg" alt="">` : m.file ? `<video src="${esc(m.file)}#t=1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''; };
