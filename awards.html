@@ -176,6 +176,10 @@
     .progress{ border-radius:14px; } .cat{ min-height:0; } .mh, .mf{ padding-left:20px; padding-right:20px; } .search{ margin:0 20px 14px; } .people{ padding:6px 20px 16px; }
   }
   /* ===== La gala: inicio → video → Wrapped → votación → mejor clip ===== */
+  body:not([data-st="fin"]) #st-fin, body[data-st="fin"] #st-votar, body[data-st="fin"] .hero, body[data-st="fin"] .steps{ display:none !important; }
+  #st-fin{ min-height:calc(100vh - 190px); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding-bottom:70px; }
+  #st-fin h2{ font-family:var(--serif); font-weight:500; font-size:clamp(50px, 9vw, 112px); line-height:.98; letter-spacing:-.01em; text-wrap:balance; } #st-fin h2 em{ display:block; background:linear-gradient(180deg, #fff8e6, var(--gold-hi) 40%, var(--gold)); -webkit-background-clip:text; background-clip:text; color:transparent; padding-bottom:.12em; }
+  #st-fin p{ max-width:520px; font-family:var(--serif); font-size:22px; line-height:1.45; color:var(--text); text-wrap:pretty; } #st-fin .go{ display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px 28px; margin-top:12px; } #st-fin .go button.ln{ margin-top:20px; min-height:44px; background:none; border:none; color:var(--gold-hi); font-family:var(--sans); font-size:14px; font-weight:600; cursor:pointer; } #st-fin .go button.ln:hover{ text-decoration:underline; }
   body[data-st="inicio"] #st-votar, body[data-st="clips"] #st-votar, body[data-st="clips"] .hero, body[data-st="votar"] .hero, body:not([data-st="clips"]) #st-clips, body:not([data-st="inicio"]) #acts, body[data-st="inicio"] .steps{ display:none; }
   body[data-st="inicio"] .facts{ display:none; } body[data-st="inicio"] .hero{ padding:56px 28px 80px; } h1 .a{ padding-bottom:.12em; margin-bottom:-.12em; }
   @media (min-width:981px){ body[data-st="inicio"] .hero{ max-width:1240px; min-height:calc(100vh - 110px); display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); grid-template-rows:1fr auto auto auto auto 1fr; column-gap:64px; padding:24px 28px; }
@@ -256,6 +260,12 @@
       <div id="acts"></div>
     </section>
     <nav class="steps w" id="steps" aria-label="Partes de la gala" style="display:none"></nav>
+
+    <section class="w" id="st-fin">
+      <h2>Gracias por votar <em>Feliz año nuevo</em></h2><div class="rule"><b></b></div>
+      <p>Tu votación y tu orden de clips ya están enviados. Gracias por otro año en la Grieta. Nos vemos en 2027.</p>
+      <div class="go"><a class="btn-gold" href="index.html">Volver al ranking</a><button class="ln" id="fin-re">Ver todo de nuevo</button></div>
+    </section>
 
     <section class="w" id="st-clips">
       <div class="sec-h"><h2>Mejor <em>clip</em></h2></div>
@@ -457,13 +467,13 @@
     document.querySelector('.eyebrow').textContent = 'Organización LeagueUch';
     addEventListener('hashchange', route); route();
   }
-  const route = () => { const k = location.hash.slice(1); show(['votar', 'clips'].includes(k) && has(k) && can(k) ? k : 'inicio'); };
+  const route = () => { const k = location.hash.slice(1); show(k === 'fin' && STEPS.every(s => done(s[0])) ? 'fin' : ['votar', 'clips'].includes(k) && has(k) && can(k) ? k : 'inicio'); };
   function show(st){
     if (document.body.dataset.st === 'clips' && st !== 'clips') $('c-now').innerHTML = '';
     document.body.dataset.st = st; closePick(); scrollTo(0, 0);
     const nx = (STEPS.find(s => !done(s[0])) || [])[0], fresh = nx === STEPS[0][0];
     $('acts').innerHTML = `<ol class="acts">${STEPS.map((s, i) => `<li><button data-go="${s[0]}" ${can(s[0]) ? '' : 'disabled'}><i>${ROMAN[i]}</i><b>${s[1]}</b><span>${done(s[0]) ? 'Listo' : s[2]}</span></button></li>`).join('')}</ol>
-      ${nx ? `<button class="btn-gold" data-go="${nx}">${fresh ? 'Empezar' : 'Continuar'}</button>` : '<p class="lead">Ya hiciste todo. Gracias por este año.</p>'}${G.preview ? '<p class="pv">Vista previa: todavía no está abierto para la organización.</p>' : ''}`;
+      ${nx ? `<button class="btn-gold" data-go="${nx}">${fresh ? 'Empezar' : 'Continuar'}</button>` : '<p class="lead">Gracias por votar. Feliz año nuevo.</p>'}${G.preview ? '<p class="pv">Vista previa: todavía no está abierto para la organización.</p>' : ''}`;
     $('steps').style.display = st === 'inicio' ? 'none' : ''; $('steps').innerHTML = STEPS.map(s => `<button data-go="${s[0]}" class="${s[0] === st ? 'on' : ''}" ${can(s[0]) ? '' : 'disabled'}>${s[1]}</button>`).join('');
     document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => step(b.dataset.go));
     if (st === 'clips' && !saw('aviso')){ $('st-clips').classList.add('previo'); $('c-ok').onclick = () => { mark('aviso'); $('st-clips').classList.remove('previo'); show('clips'); }; return; }
@@ -491,6 +501,7 @@
     const v = document.createElement('video'); v.src = m.file; v.controls = v.playsInline = true; v.onended = endFilm; v.onerror = fail; box.replaceChildren(v); v.play().catch(() => {});
   }
   $('f-skip').addEventListener('click', endFilm);
+  $('fin-re').addEventListener('click', () => step('inicio'));
   const player = (url, auto) => { const m = media(url), a = auto ? 1 : 0;
     if (m.yt) return `<iframe src="https://www.youtube-nocookie.com/embed/${m.yt}?autoplay=${a}&rel=0&playsinline=1&iv_load_policy=3&controls=0&disablekb=1&enablejsapi=1" allow="autoplay; encrypted-media; fullscreen" allowfullscreen title="Clip"></iframe>`;
     if (m.tw) return `<iframe src="https://clips.twitch.tv/embed?clip=${m.tw}&parent=${location.hostname}&autoplay=${!!a}" allow="autoplay; fullscreen" allowfullscreen title="Clip"></iframe>`;
@@ -543,7 +554,7 @@
   $('c-send').addEventListener('click', async () => {
     if (CLIPS[0].demo) return toast('Faltan los clips: esto es solo una muestra.');
     $('c-send').disabled = true; try { await SQC.api('/awards/clips', { method:'POST', body:{ ranking: RANK } }); } catch (e) { toast(e.message || 'No se pudo enviar', true); drawClips(); return; }
-    G.clipVote = [...RANK]; drawClips(); sparkle(); toast('Orden enviado. Gracias.');
+    G.clipVote = [...RANK]; drawClips(); step('fin'); [0, 700, 1500].forEach(t => setTimeout(sparkle, t));
   });
 
   addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // volver con «atrás» desde el Wrapped: refresca lo ya visto
