@@ -2,6 +2,7 @@
 //   node tools/awards-gala.js               -> muestra lo guardado
 //   node tools/awards-gala.js archivo.json  -> lo guarda: { "opensAt":"2026-12-31T20:00:00-03:00", "video":"https://…", "clips":[{ "id":"c1", "url":"https://…", "title":"…", "by":"…" }] }
 // Enlaces: YouTube (sirve "No listado"), clip de Twitch o un .mp4/.webm directo. Sin opensAt, solo la ve la vista previa.
+// Los votos anteriores a opensAt no cuentan (son pruebas): NO mover la hora hacia adelante una vez abierta.
 const fs = require('fs'), path = require('path'), B = path.join(__dirname, '..', 'backend');
 const env = fs.readFileSync(path.join(B, '.env'), 'utf8').match(/^\s*DATABASE_URL\s*=\s*(.*)$/m)[1].trim().replace(/^["']|["']$/g, '');
 const { Pool } = require(path.join(B, 'node_modules', 'pg')), db = new Pool({ connectionString: env, ssl: { rejectUnauthorized: false } });

@@ -237,7 +237,7 @@ function go(i){
   $('segs').style.color = $('top').style.color = strp ? HUESO : t.ink; $('mv').style.cssText = strp ? '' : `--nb:${t.ink};--nf:${t.bg}`;
   $('b-prev').disabled = !i; $('b-next').disabled = i === SL.length - 1; fit(secs[i]); count(secs[i]);
   const nx = secs[i + 1]; if (nx) nx.querySelectorAll('img').forEach(m => { new Image().src = m.src; });
-  if (i === SL.length - 1){ draw(); try { if (D.me === W.name) localStorage.setItem('wrapped26Seen', '1'); } catch (e) {} }
+  if (i === SL.length - 1){ draw(); try { if (D.me === W.name) localStorage.setItem(`gala26${D.preview ? 'p' : 'v'}_wrapped_${D.uid}`, '1'); } catch (e) {} }
 }
 function count(sec){ const el = sec.querySelector('[data-count]'); if (!el) return; const to = +el.dataset.count, end = N(to, 0); if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden){ el.textContent = end; return; }
   const t0 = performance.now(), f = t => { const k = Math.min(1, (t - t0) / 1100); el.textContent = N(Math.round(to * (1 - Math.pow(1 - k, 4))), 0); if (k < 1 && sec.classList.contains('on')) requestAnimationFrame(f); else el.textContent = end; }; requestAnimationFrame(f); setTimeout(() => { el.textContent = end; }, 1400); }
@@ -282,7 +282,9 @@ const msg = h => { SL = []; $('stage').innerHTML = `<div class="msg"><div>${h}</
 async function load(name){
   let tok = null; try { tok = localStorage.getItem('sqc_token'); } catch (e) {}
   if (!tok) return msg('El Wrapped es solo para la organización.<br>Inicia sesión para ver el tuyo.<a class="btn" href="cuenta.html">Iniciar sesión</a>');
-  try { D = await SQC.api('/wrapped' + (name ? '?de=' + encodeURIComponent(name) : '')); } catch (e) { return msg(`${esc(e.message || 'No se pudo cargar. Intenta de nuevo en un momento.')}<a class="btn" href="index.html">Volver al ranking</a>`); }
+  try { D = await SQC.api('/wrapped' + (name ? '?de=' + encodeURIComponent(name) : '')); } catch (e) { if (/organizaci|disponible/i.test(e.message || '')) return msg(`${esc(e.message)}<a class="btn" href="index.html">Volver al ranking</a>`);
+    msg('No se pudo cargar tu Wrapped. Intenta de nuevo en un momento.<br><button class="btn" id="m-re">Reintentar</button> <a class="btn" id="m-go" href="awards.html#votar">Seguir a la votación</a>');   // un error aquí no puede dejar a nadie sin votar
+    $('m-re').onclick = () => location.reload(); $('m-go').onclick = () => { try { sessionStorage.setItem('wrapped26Fail', '1'); } catch (e) {} }; return; }
   W = D.wrapped; D.people.forEach(p => FACE[p.name] = p.avatar); if (!W) return msg('Este año no tenemos partidas tuyas para armar tu Wrapped.<a class="btn" href="index.html">Volver al ranking</a>');
   build(); if (!TRK) track(1);
 }

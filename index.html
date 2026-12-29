@@ -124,6 +124,7 @@
 
   /* ===================== RANKING ===================== */
   .rank-head{ display:flex; align-items:baseline; gap:14px; margin:26px 0 14px; }
+  @media (max-width:640px){ .rank-head{ flex-wrap:wrap; } }
   .rank-head h2{ font-size:24px; letter-spacing:-.02em; margin:0; }
   .rank-head .updated{ font-size:12px; color:var(--muted-2); }
   .rank-head .updated b{ color:var(--up); font-weight:600; }
@@ -718,7 +719,7 @@
   /* la publicidad solo se muestra con sesión iniciada (sin sesión ni siquiera se descarga: display:none + lazy) */
   .sqc-promo{ display:none; } html.sqc-logged .sqc-promo{ display:block; }
 </style>
-<link rel="stylesheet" href="nav.css?v=3">
+<link rel="stylesheet" href="nav.css?v=4">
 <link rel="icon" type="image/png" href="overlay/assets/logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&display=swap">
 </head>

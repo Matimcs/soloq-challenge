@@ -9,7 +9,7 @@
 <meta name="description" content="Vota en los LeagueUch Awards 2026." />
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="nav.css?v=3">
+<link rel="stylesheet" href="nav.css?v=4">
 <style>
   :root{
     --ink:#020817; --navy:#061535; --navy-2:#0a1f4d; --navy-3:#10295f;
@@ -207,11 +207,14 @@
   .pos button:hover{ border-color:var(--gold); color:var(--text); } .pos button.on{ background:linear-gradient(180deg, var(--gold-hi), var(--gold)); color:#1b1404; border-color:var(--gold); font-weight:600; } .pos button.used:not(.on){ opacity:.5; }
   @media (min-width:981px){ body[data-st="clips"] .steps{ padding:10px 0 18px; } #st-clips .sec-h{ display:none; } .now .scr{ max-height:calc(100vh - 290px); width:100%; } .clip{ position:relative; padding:8px 0; } .clip .see{ align-items:start; min-height:70px; grid-template-columns:124px 1fr; } .clip b{ font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .clip small{ display:block; line-height:1.2; } .clip .see > span:last-child{ min-width:0; } .pos{ position:absolute; left:138px; right:0; bottom:8px; margin:0; gap:5px; } .pos button{ height:31px; font-size:16px; } #st-clips .send-box{ margin-top:12px !important; } #st-clips .send-box .btn-gold{ margin-top:12px; } }
   @media (max-width:980px){ .clips{ grid-template-columns:minmax(0, 1fr); gap:22px; } .now{ top:0; z-index:3; background:#04102e; padding-bottom:12px; } .now h3{ font-size:25px; margin-top:12px; } }
-  @media (max-width:600px){ header .nav-right{ display:none !important; } .steps{ gap:0 18px; padding:18px 0 24px; } .steps button{ font-size:17px; } .acts button{ grid-template-columns:34px 1fr; } .acts span{ grid-column:2; } .acts b{ font-size:24px; } #acts .btn-gold{ width:100%; justify-content:center; } }
+  header .user-pill, header .login-pill{ background:rgba(217,180,106,.1); border:1px solid var(--gold-line); color:var(--gold-hi); min-width:0; } header .user-pill .uava{ color:var(--gold-hi); }
+  header .user-pill > span:last-child{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px; } header .download-pill{ display:none !important; }
+  body.carga main{ visibility:hidden; }
+  @media (max-width:600px){ .steps{ gap:0 18px; padding:18px 0 24px; } .steps button{ font-size:17px; } .acts button{ grid-template-columns:34px 1fr; } .acts span{ grid-column:2; } .acts b{ font-size:24px; } #acts .btn-gold{ width:100%; justify-content:center; } }
   @media (prefers-reduced-motion:reduce){ *{ animation:none !important; transition:none !important; } }
 </style>
 </head>
-<body>
+<body class="carga">
   <div id="dust"></div>
   <header><div class="wrap nav">
     <div class="nav-left">
@@ -432,7 +435,7 @@
 
   /* ===== La gala ===== */
   let G = null, STEPS = [], CLIPS = [], RANK = [], PLAY = null, YTP = null, NOCC = 0;
-  const seenKey = k => `gala26_${k}_${D.me}`, saw = k => { try { return localStorage.getItem(seenKey(k)) === '1' || (k === 'wrapped' && localStorage.getItem('wrapped26Seen') === '1'); } catch (e) { return false; } };
+  const seenKey = k => `gala26${G.preview ? 'p' : 'v'}_${k}_${D.me}`, saw = k => { try { return localStorage.getItem(seenKey(k)) === '1' || (k === 'wrapped' && sessionStorage.getItem('wrapped26Fail') === '1'); } catch (e) { return false; } };   // lo visto en la vista previa se guarda aparte: el día de la gala se parte de cero
   const mark = k => { try { localStorage.setItem(seenKey(k), '1'); } catch (e) {} };
   const has = k => STEPS.some(s => s[0] === k);
   // Quien ya votó (en este u otro equipo) ya pasó por lo anterior
@@ -474,6 +477,7 @@
   const ytApi = () => YTP = YTP || new Promise((ok, no) => { if (window.YT && window.YT.Player) return ok(window.YT); window.onYouTubeIframeAPIReady = () => ok(window.YT); const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { YTP = null; no(); }; document.head.appendChild(s); });
   function endFilm(){ if (!$('film').classList.contains('on')) return; mark('video'); $('film').classList.remove('on'); $('f-box').innerHTML = ''; document.body.style.overflow = ''; step(after('video')); }
   function film(){
+    $('c-now').innerHTML = ''; PLAY = null;   // que no siga sonando un clip debajo
     if (G.wrapped) fetch('/api/wrapped/musica/1', { headers: { Authorization: 'Bearer ' + localStorage.getItem('sqc_token') } }).then(r => r.blob()).catch(() => {});   // deja lista la música del Wrapped
     const box = $('f-box'), m = G.video && media(G.video), fail = () => { if (!$('film').classList.contains('on')) return; $('f-skip').textContent = 'Continuar'; box.innerHTML = `<div class="none"><p>No se pudo cargar el video.<br><a href="${esc(G.video)}" target="_blank" rel="noopener" style="text-decoration:underline">Ábrelo en otra pestaña</a></p></div>`; };
     $('film').classList.add('on'); document.body.style.overflow = 'hidden'; $('f-skip').textContent = 'Saltar video'; $('f-skip').focus({ preventScroll: true });
@@ -522,17 +526,25 @@
     G.clipVote = [...RANK]; drawClips(); sparkle(); toast('Orden enviado. Gracias.');
   });
 
+  addEventListener('pageshow', e => { if (e.persisted) location.reload(); });   // volver con «atrás» desde el Wrapped: refresca lo ya visto
+
   (async function load(){
     const tok = (() => { try { return localStorage.getItem('sqc_token'); } catch (e) { return null; } })();
-    const closed = html => { $('gate').style.display = ''; $('gate').innerHTML = html; document.querySelector('.sec-h').style.display = 'none'; document.querySelector('.note').style.display = 'none'; document.querySelector('.facts').style.display = 'none'; };
+    const ready = () => document.body.classList.remove('carga'); setTimeout(ready, 12000);   // mientras carga no se muestra la votación vacía
+    const closed = html => { ready(); $('gate').style.display = ''; $('gate').innerHTML = html; document.querySelector('.sec-h').style.display = 'none'; document.querySelector('.note').style.display = 'none'; document.querySelector('.facts').style.display = 'none'; };
     if (!tok){ closed('<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>. Inicia sesión con tu cuenta para votar.</p><a class="btn-gold" href="cuenta.html">Iniciar sesión</a>'); return; }
     try { D = await SQC.api('/awards'); }
-    catch (e) { closed(/disponible/i.test(e.message || '') ? '<p>Los LeagueUch Awards <b>todavía no abren</b>. Vuelve pronto.</p>' : /organizaci/i.test(e.message || '') ? '<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>.</p>' : '<p>No se pudo cargar la votación. Intenta de nuevo en un momento.</p>'); return; }
+    catch (e) { if (/disponible/i.test(e.message || '')) setInterval(async () => { if (document.hidden) return; try { await SQC.api('/awards'); location.reload(); } catch (e) {} }, 20000);   // quien espera con la página abierta entra solo cuando se abre
+      closed(/disponible/i.test(e.message || '') ? '<p>Los LeagueUch Awards <b>todavía no abren</b>. Vuelve pronto.</p>' : /organizaci/i.test(e.message || '') ? '<p>Los LeagueUch Awards son <b>exclusivos para los jugadores de la organización</b>. Si eres parte, vuelve a iniciar sesión.</p><a class="btn-gold" href="cuenta.html">Iniciar sesión</a>' : '<p>No se pudo cargar la votación. Intenta de nuevo en un momento.</p>'); return; }
     D.votes = D.votes || {}; D.candidates.forEach(c => byId[c.id] = c);
     D.sent = D.submitted ? JSON.parse(JSON.stringify(D.votes)) : null;
     try { const dr = JSON.parse(localStorage.getItem(DKEY()) || 'null'); if (dr && typeof dr === 'object') D.votes = dr; } catch (e) {}
+    // un borrador viejo puede traer a alguien que ya no está (o un mentalista que no es Elba): se quita para que no falle el envío
+    const elba = D.candidates.find(c => c.nick.toLowerCase() === 'elba');
+    D.categories.forEach(c => { const v = D.votes[c.id]; if (v && (!Array.isArray(v) || v.length !== (c.duo ? 2 : 1) || !v.every(i => byId[i]) || (c.id === 'mentalista' && elba && v[0] !== elba.id))) delete D.votes[c.id]; });
     render();
     if (D.gala && canVote()) startGala();
+    ready();
   })();
 </script>
 </body>

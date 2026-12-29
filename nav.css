@@ -89,3 +89,17 @@ header .nav{ display:grid; grid-template-columns:1fr minmax(0,auto) 1fr; align-i
   .brand img{ height:60px; }
   .nav-left,.nav-right{ gap:10px; }
 }
+
+/* El botón de la app cabe entero solo en pantallas anchas; antes de eso empujaba "Salir" fuera de la página. */
+@media (min-width:1141px) and (max-width:1500px){ header .nav{ gap:16px; } .nav-right{ gap:8px; } .nav-pill a{ padding:8px 12px; } }
+@media (max-width:1500px){ header .download-pill{ font-size:0; gap:0; padding:9px 12px; } header .download-pill::before{ content:'⬇'; font-size:14px; } }
+/* Celular: logo y cuenta en la primera fila y los enlaces debajo. Con las tres columnas la cuenta quedaba fuera de la
+   pantalla y la página se ensanchaba (los popups fijos abajo no se veían). */
+@media (max-width:640px){
+  header{ position:relative; }
+  header .nav{ grid-template-columns:auto minmax(0,1fr); gap:10px; padding:8px 12px; }
+  .nav-left{ justify-self:start; } .nav-right{ justify-self:end; max-width:100%; }
+  .nav-pill{ grid-column:1 / -1; grid-row:2; }
+  header .download-pill{ display:none; }
+  .user-pill{ min-width:0; flex-shrink:1; } .user-pill > span:last-child{ overflow:hidden; text-overflow:ellipsis; }
+}

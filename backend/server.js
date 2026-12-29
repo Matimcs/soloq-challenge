@@ -3140,8 +3140,13 @@ const LU_WRAPPED_PREVIEW = new Set([1]);   // recorrido completo antes de abrir:
 async function luGala(uid){
   const r = await q1("SELECT data FROM tool_state WHERE id='awards:gala'"), d = (r && r.data) || {};
   const open = !!d.opensAt && Date.now() >= Date.parse(d.opensAt);
-  return { open, video: d.video || null, clips: Array.isArray(d.clips) ? d.clips : [], full: !!uid && (open || LU_WRAPPED_PREVIEW.has(uid)), vote: !!uid && (open || LU_AWARDS_PREVIEW.has(uid)) };
+  // Al abrir, los votos de prueba (anteriores a la hora de apertura) dejan de contar: todos parten de cero
+  return { open, since: open ? new Date(d.opensAt) : new Date(0), video: d.video || null, clips: Array.isArray(d.clips) ? d.clips : [], full: !!uid && (open || LU_WRAPPED_PREVIEW.has(uid)), vote: !!uid && (open || LU_AWARDS_PREVIEW.has(uid)) };
 }
+// Las listas con fotos pesan ~700 KB: se leen de la base una vez por minuto y no una vez por persona (todos entran a la misma hora)
+const LU_MEMO = {};
+function luMemo(k, sql){ const m = LU_MEMO[k]; if (m && Date.now() - m.at < 60000) return m.p;
+  const p = q(sql); LU_MEMO[k] = { at: Date.now(), p }; p.catch(() => { if (LU_MEMO[k] && LU_MEMO[k].p === p) delete LU_MEMO[k]; }); return p; }
 async function awardsGate(req, res, next){
   try { req.gala = await luGala(await optionalUid(req)); } catch (e) { return next(e); }
   if (req.gala.vote) return next();
@@ -3151,15 +3156,15 @@ async function awardsGate(req, res, next){
 const luComplete = rows => LU_AWARDS.every(a => rows.some(r => r.category === a.id));
 app.get('/api/awards', orgOnly, awardsGate, wrap(async (req, res) => {   // solo la org (ni siquiera las categorías son públicas)
   res.set('Cache-Control', 'private, no-store'); res.set('CDN-Cache-Control', 'no-store');
-  const users = await q('SELECT id, nickname, avatar FROM users WHERE coalesce(nickname,\'\')<>\'\' ORDER BY lower(nickname)');
+  const users = await luMemo('users', "SELECT id, nickname, avatar FROM users WHERE coalesce(nickname,'')<>'' ORDER BY lower(nickname)");
   const me = await optionalUid(req), votes = {};
-  const mine = await q('SELECT category, picks FROM awards_votes WHERE user_id=$1', [me]);
+  const g = req.gala, mine = await q('SELECT category, picks FROM awards_votes WHERE user_id=$1 AND updated_at >= $2', [me, g.since]);
   mine.forEach(r => { votes[r.category] = r.picks; });
-  const all = await q('SELECT user_id, category FROM awards_votes');
+  const all = await q('SELECT user_id, category FROM awards_votes WHERE updated_at >= $1', [g.since]);
   const byU = {}; all.forEach(r => (byU[r.user_id] = byU[r.user_id] || []).push(r));
   const voters = Object.values(byU).filter(luComplete).length;
-  const g = req.gala; let gala = null;
-  if (g.full){ const cv = await q1('SELECT ranking FROM awards_clips WHERE user_id=$1', [me]), ids = g.clips.map(c => c.id);
+  let gala = null;
+  if (g.full){ const cv = await q1('SELECT ranking FROM awards_clips WHERE user_id=$1 AND updated_at >= $2', [me, g.since]), ids = g.clips.map(c => c.id);
     gala = { preview: !g.open, video: g.video, wrapped: !!(await q1('SELECT 1 ok FROM wrapped WHERE user_id=$1', [me])), clips: g.clips.map(c => ({ id: c.id, url: c.url, title: c.title, by: c.by || null })),
       clipVote: cv && cv.ranking.length === ids.length && cv.ranking.every(i => ids.includes(i)) ? cv.ranking : null }; }
   res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, submitted: luComplete(mine), voters, gala });
@@ -3169,7 +3174,7 @@ app.post('/api/awards/clips', auth, orgOnly, awardsGate, wrap(async (req, res) =
   const ids = req.gala.full ? req.gala.clips.map(c => c.id) : [], rank = Array.isArray(req.body && req.body.ranking) ? req.body.ranking.map(String) : [];
   if (!ids.length) return res.status(400).json({ error:'Los clips todavía no están disponibles' });
   if (rank.length !== ids.length || new Set(rank).size !== ids.length || !rank.every(i => ids.includes(i))) return res.status(400).json({ error:'Ordena todos los clips' });
-  if (!luComplete(await q('SELECT category FROM awards_votes WHERE user_id=$1', [req.user.id]))) return res.status(400).json({ error:'Primero envía tu votación' });
+  if (!luComplete(await q('SELECT category FROM awards_votes WHERE user_id=$1 AND updated_at >= $2', [req.user.id, req.gala.since]))) return res.status(400).json({ error:'Primero envía tu votación' });
   await q('INSERT INTO awards_clips (user_id, ranking) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET ranking=EXCLUDED.ranking, updated_at=now()', [req.user.id, rank]);
   res.json({ ok:true });
 }));
@@ -3199,24 +3204,27 @@ app.post('/api/awards/submit', auth, orgOnly, awardsGate, wrap(async (req, res) 
 app.get('/api/wrapped', orgOnly, wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const me = await optionalUid(req);
-  if (!(await luGala(me)).full) return res.status(403).json({ error:'Todavía no está disponible', orgOnly: true });
-  const people = await q('SELECT w.name, w.user_id, u.avatar FROM wrapped w LEFT JOIN users u ON u.id = w.user_id ORDER BY lower(w.name)');
+  const g = await luGala(me); if (!g.full) return res.status(403).json({ error:'Todavía no está disponible', orgOnly: true });
+  const people = await luMemo('wrapped', 'SELECT w.name, w.user_id, u.avatar FROM wrapped w LEFT JOIN users u ON u.id = w.user_id ORDER BY lower(w.name)');
   const mine = people.find(p => p.user_id === me), want = String(req.query.de || '').slice(0, 60), name = want || (mine && mine.name);
   const w = name && await q1('SELECT name, user_id, data, built_at FROM wrapped WHERE name=$1', [name]);
   if (want && !w) return res.status(404).json({ error:'Ese jugador no tiene Wrapped' });
-  res.json({ me: mine ? mine.name : null, people: people.map(p => ({ name: p.name, avatar: p.avatar || null })), wrapped: w ? { name: w.name, ...w.data, builtAt: w.built_at } : null, awards: true });
+  res.json({ me: mine ? mine.name : null, uid: me, preview: !g.open, people: people.map(p => ({ name: p.name, avatar: p.avatar || null })), wrapped: w ? { name: w.name, ...w.data, builtAt: w.built_at } : null, awards: true });
 }));
 // Música del Wrapped: solo para quien ya puede verlo. Se lee una vez de la base y queda en memoria.
 const LU_MUSIC = new Map();
 app.get('/api/wrapped/musica/:n', orgOnly, wrap(async (req, res) => {
   if (!(await luGala(await optionalUid(req))).full) return res.status(403).json({ error:'Todavía no está disponible' });
   const n = parseInt(req.params.n, 10) || 0;
-  if (!LU_MUSIC.has(n)){ const r = n > 0 && n < 10 && await q1('SELECT data FROM wrapped_music WHERE n=$1', [n]); if (!r) return res.status(404).json({ error:'No existe' }); LU_MUSIC.set(n, r.data); }
-  res.set({ 'Cache-Control': 'private, max-age=604800', 'Vary': 'Authorization', 'Content-Type': 'audio/mp4' }); res.send(LU_MUSIC.get(n));
+  if (!(n > 0 && n < 10)) return res.status(404).json({ error:'No existe' });
+  if (!LU_MUSIC.has(n)) LU_MUSIC.set(n, q1('SELECT data FROM wrapped_music WHERE n=$1', [n]));   // la promesa: si piden varios a la vez, se lee una sola vez
+  let song = null; try { song = await LU_MUSIC.get(n); } catch (e) { LU_MUSIC.delete(n); throw e; }
+  if (!song){ LU_MUSIC.delete(n); return res.status(404).json({ error:'No existe' }); }
+  res.set({ 'Cache-Control': 'private, max-age=604800', 'Vary': 'Authorization', 'Content-Type': 'audio/mp4' }); res.send(song.data);
 }));
 app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
   const nick = {}; for (const u of await q('SELECT id, nickname FROM users')) nick[u.id] = u.nickname;
-  const all = await q('SELECT user_id, category, picks FROM awards_votes');
+  const g = await luGala(null), all = await q('SELECT user_id, category, picks FROM awards_votes WHERE updated_at >= $1', [g.since]);
   const byU = {}; all.forEach(r => (byU[r.user_id] = byU[r.user_id] || []).push(r));
   const done = new Set(Object.keys(byU).filter(u => luComplete(byU[u])).map(Number));
   const rows = all.filter(r => done.has(r.user_id));   // solo papeletas completas
@@ -3224,7 +3232,7 @@ app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
     rows.filter(r => r.category === a.id).forEach(r => { const k = (a.duo ? [...r.picks].sort((x, y) => x - y) : r.picks).map(i => nick[i] || '?').join(' + '); t[k] = (t[k] || 0) + 1; });
     return { id: a.id, name: a.name, results: Object.entries(t).map(([who, n]) => ({ who, n })).sort((x, y) => y.n - x.n) }; });
   // clips: 5 puntos al primero, 4 al segundo… (con 5 clips)
-  const gc = (await luGala(null)).clips, cr = (await q('SELECT ranking FROM awards_clips')).filter(r => r.ranking.length === gc.length && gc.every(c => r.ranking.includes(c.id)));
+  const gc = g.clips, cr = (await q('SELECT ranking FROM awards_clips WHERE updated_at >= $1', [g.since])).filter(r => r.ranking.length === gc.length && gc.every(c => r.ranking.includes(c.id)));
   const clips = gc.map(c => ({ id: c.id, title: c.title, by: c.by || null, points: cr.reduce((a, r) => a + gc.length - r.ranking.indexOf(c.id), 0), firsts: cr.filter(r => r.ranking[0] === c.id).length })).sort((a, b) => b.points - a.points || b.firsts - a.firsts);
   res.json({ voters: done.size, incomplete: Object.keys(byU).length - done.size, categories: out, clipVoters: cr.length, clips });
 }));
