@@ -100,4 +100,29 @@ function sceneData(kind, name, mine, W){
   if (t === 'clock' || t === 'week') return { t };
   throw new Error('lámina desconocida: ' + kind);
 }
-module.exports = { computeWrapped, sceneData, champ };
+/* Alma gemela: la persona de la org que juega más parecido. Pesa sobre todo la forma de jugar; después campeones, horario y posición.
+   Cada parte se mide contra todos los pares de la org, para que ninguna pese más solo por su escala. Candidatos: 50+ partidas. */
+const PESO = { style: .5, champs: .2, hours: .15, pos: .15 };
+const STYLE = ['kills', 'deaths', 'assists', 'deadPct', 'pings', 'missing', 'solo', 'pinks', 'vision', 'dmgShare', 'kp', 'fb', 'requeue', 'ff', 'perDay', 'onetrick', 'dur', 'towers', 'friends', 'steals', 'saves', 'cc', 'noDeath', 'hp1', 'pool'];
+// lo que se muestra, por familias: de cada una sale a lo más un número, para no repetir lo mismo con otro nombre
+const FAM = { kills: 'a', dmgShare: 'a', solo: 'a', assists: 'b', kp: 'b', vision: 'c', pinks: 'c', saves: 'd', cc: 'd', deaths: 'e', deadPct: 'e', kda: 'e', noDeath: 'e', night: 'f', dawn: 'f', requeue: 'g', ff: 'h', perDay: 'i', pings: 'j', missing: 'j', fb: 'k', towers: 'l', steals: 'l', friends: 'm', onetrick: 'n', dur: 'o' };
+const SOLO_ALTO = ['saves', 'steals', 'dawn'];   // compartir un cero no dice nada: estas solo valen si los dos están por sobre el promedio
+function soulmates(rows, W, skip = []){
+  const F = {}, by = group(rows.filter(r => r.dur >= 300), r => r.who), names = Object.keys(W).filter(k => !skip.includes(k));
+  for (const k of names){ const g = by[k], n = g.length, ch = {}, po = {}, h = Array(24).fill(0);
+    g.forEach(x => { const c = champ(x.ch); ch[c] = (ch[c] || 0) + 1; if (x.pos) po[x.pos] = (po[x.pos] || 0) + 1; for (const [d, w] of [[-1, .25], [0, .5], [1, .25]]) h[(x.h + d + 24) % 24] += w / n; });
+    F[k] = { n, ch, po, h, z: STYLE.map(m => Math.max(-2.5, Math.min(2.5, (W[k].rank[m] || { z: 0 }).z))) }; }
+  const over = (a, b, na, nb) => Object.keys(a).reduce((s, k) => s + Math.min(a[k] / na, (b[k] || 0) / nb), 0);
+  const raw = (a, b) => ({ champs: over(a.ch, b.ch, a.n, b.n), pos: over(a.po, b.po, a.n, b.n), hours: a.h.reduce((s, v, i) => s + Math.min(v, b.h[i]), 0), style: -Math.sqrt(a.z.reduce((s, v, i) => s + (v - b.z[i]) ** 2, 0)) });
+  const big = names.filter(k => W[k].n >= 50), all = [], srt = {}, out = {}; big.forEach((a, i) => big.slice(i + 1).forEach(b => all.push(raw(F[a], F[b]))));
+  for (const p in PESO) srt[p] = all.map(x => x[p]);
+  const pr = (p, v) => srt[p].filter(x => x <= v).length / all.length;
+  for (const a of names){
+    const best = big.filter(b => b !== a).map(b => { const r = raw(F[a], F[b]); return { b, s: Object.keys(PESO).reduce((s, k) => s + PESO[k] * pr(k, r[k]), 0) }; }).sort((x, y) => y.s - x.s)[0].b, A = F[a], B = F[best], seen = new Set();
+    const st = Object.keys(FAM).map(k => ({ k, x: W[a].rank[k], y: W[best].rank[k] })).filter(s => s.x && s.y && s.x.z * s.y.z > 0 && (s.x.z > 0 || !SOLO_ALTO.includes(s.k))).map(s => ({ k: s.k, up: s.x.z > 0, v: [s.x.v, s.y.v], f: Math.min(Math.abs(s.x.z), Math.abs(s.y.z)) - .6 * Math.abs(s.x.z - s.y.z) })).sort((x, y) => y.f - x.f).filter(s => !seen.has(FAM[s.k]) && seen.add(FAM[s.k])).slice(0, 4);
+    const sh = Object.keys(A.ch).filter(c => A.ch[c] > 2 && B.ch[c] > 2).map(c => ({ c, m: Math.min(A.ch[c] / A.n, B.ch[c] / B.n) })).sort((x, y) => y.m - x.m).slice(0, 3).map(x => x.c);
+    out[a] = { who: best, st, champs: sh };
+  }
+  return out;
+}
+module.exports = { computeWrapped, sceneData, soulmates, champ };

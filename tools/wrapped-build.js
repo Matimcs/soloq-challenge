@@ -4,7 +4,7 @@
 //   node tools/wrapped-build.js --dry      -> solo calcula (escribe wrapped.json donde diga --out=...)
 // Los textos personales están en backend/wrapped-textos.local.json (fuera del repo) y usan {campos} que se rellenan con los datos.
 const fs = require('fs'), path = require('path'), B = path.join(__dirname, '..', 'backend');
-const { Pool } = require(path.join(B, 'node_modules', 'pg')), { computeWrapped, sceneData, champ } = require(path.join(B, 'wrapped.js'));
+const { Pool } = require(path.join(B, 'node_modules', 'pg')), { computeWrapped, sceneData, soulmates, champ } = require(path.join(B, 'wrapped.js'));
 const env = {}; try { fs.readFileSync(path.join(B, '.env'), 'utf8').split(/\r?\n/).forEach(l => { const m = l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/); if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, ''); }); } catch {}
 const pool = new Pool({ connectionString: process.env.DATABASE_URL || env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 5 });
 const q = async (s, a) => (await pool.query(s, a)).rows, dry = process.argv.includes('--dry'), outF = (process.argv.find(a => a.startsWith('--out=')) || '').slice(6), rawF = (process.argv.find(a => a.startsWith('--raw=')) || '').slice(6), useF = (process.argv.find(a => a.startsWith('--use=')) || '').slice(6);
@@ -77,6 +77,17 @@ function fill(t, o){
     if (!t) bad.push(k + ': sin guion');
     else { try { o.copy = { title: fill(t.title, o), text: fill(t.text, o), intro: fill(t.intro, o) }; } catch (e) { bad.push(k + ': ' + e.message); }
       o.colors = t.c; o.scenes = t.s.map(x => sc(...x)).filter(Boolean); if (t.cal) o.cal = sc('cal', ...t.cal); } }
+  // Alma gemela: la más parecida según sus estadísticas (soulmates), salvo las parejas fijas de "_almas". Quien esté en "_sinAlma" no participa.
+  const LBL = { kills:['kills por partida'], dmgShare:['del daño de su equipo','%'], solo:['kills en solitario por partida'], assists:['asistencias por partida'], kp:['de las kills del equipo','%'], vision:['de visión por minuto'], pinks:['pinks por partida'], saves:['aliados salvados por partida'], cc:['segundos de control por partida','',0], deaths:['muertes por partida'], deadPct:['del tiempo en pantalla gris','%'], kda:['de KDA'], noDeath:['de partidas sin morir','%'], night:['de sus partidas, de madrugada','%'], dawn:['de sus partidas, en la mañana','%'], requeue:['de sus derrotas, seguidas de otra partida al tiro','%'], ff:['de sus derrotas, rendidas','%'], perDay:['partidas por día jugado'], pings:['pings por partida','',0], missing:['pings de «¿Dónde están?» por partida'], fb:['de partidas con first blood','%'], towers:['torres por partida'], steals:['objetivos robados cada 100 partidas'], friends:['de sus partidas, con alguien de la org','%'], onetrick:['de sus partidas, con un solo campeón','%'], dur:['minutos dura su partida promedio'] };
+  const SM = soulmates(rows, W, T._sinAlma), fx = {}, nm = c => NAMES[c] || c;
+  for (const al of T._almas || []){ const [A, B] = al.p.map(k => W[k]), id = 'alma ' + al.p.join(' + '); if (!A || !B){ bad.push(id + ': falta alguien'); continue; }
+    const v = o => ({ rank: o.rank, po: Object.fromEntries(o.pos.map(p => [p.p, p.wr])) }), two = s => s.replace(/\{([AB]):([^}]+)\}/g, (_, x, k) => fill('{' + k + '}', x === 'A' ? A : B));
+    try { if (al.chk && !new Function('A', 'B', 'return ' + al.chk)(v(A), v(B))) bad.push(id + ': ya no se cumple');
+      const r = al.r.map(x => x.map(two)); al.p.forEach((k, i) => { SM[k].who = al.p[1 - i]; fx[k] = { p: al.t, r: r.map(([l, a, b]) => i ? [l, b, a] : [l, a, b]) }; }); } catch (e) { bad.push(id + ': ' + e.message); } }
+  for (const k in SM){ const m = SM[k], back = SM[m.who].who, num = (v, d) => v.toLocaleString('es-CL', { maximumFractionDigits: d == null ? 1 : d });
+    if (!T[m.who]){ bad.push('alma ' + k + ': ' + m.who + ' sin colores'); continue; }
+    W[k].soul = { who: m.who, c: T[m.who].c, back: back === k ? null : back, ch: m.champs.map(nm), p: null, r: m.st.map(s => { const [l, u = '', d] = LBL[s.k]; return [l, ...s.v.map(v => num(v, d) + u)]; }), ...(fx[k] || {}) };
+    if (W[k].soul.r.length < 3) bad.push('alma ' + k + ': pocas coincidencias'); }
   for (const k in W){ const o = W[k]; Object.keys(o).filter(x => x[0] === '_').forEach(x => delete o[x]);
     const sceneCh = (o.scenes || []).flatMap(s => [s.c, ...(s.games || []).map(g => g.ch), ...(s.t === 'pool' ? s.list.map(x => x[0]) : [])]);
     const used = new Set([...sceneCh, o.long.ch, ...o.champs.top.map(c => c.c), o.best && o.best.ch, o.worst && o.worst.ch, o.champs.best && o.champs.best.c, o.champs.worst && o.champs.worst.c, o.lane.nemesis && o.lane.nemesis.who, o.lane.victim && o.lane.victim.who]); o.names = {}; used.forEach(c => { if (NAMES[c]) o.names[c] = NAMES[c]; }); }
