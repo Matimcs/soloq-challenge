@@ -661,6 +661,12 @@
   #pat-popup.hidden{ display:none; }
   #pat-popup.aw-pop{ width:min(268px, calc(100vw - 24px)); border:1px solid rgba(217,180,106,.35); border-radius:4px; box-shadow:0 24px 60px rgba(0,0,0,.6);
     background:radial-gradient(260px 160px at 50% -40px, rgba(43,86,190,.55), transparent 70%), linear-gradient(180deg,#071a45,#030c24); }
+  .aw-strip{ grid-column:1/-1; display:flex; align-items:center; gap:8px 22px; padding:16px 22px; border:1px solid rgba(217,180,106,.35); border-radius:6px; background:linear-gradient(100deg,#0b1f52,#071333 60%,#050b1f); text-decoration:none; transition:border-color .2s; }
+  .aw-strip:hover{ border-color:rgba(217,180,106,.75); }
+  .aw-s1{ font-family:'Cormorant Garamond',Georgia,serif; font-weight:500; font-size:28px; line-height:1; white-space:nowrap; color:#f3dfae; font-variant-numeric:lining-nums; } .aw-s1 i{ color:#f4efe4; }
+  .aw-s2{ flex:1; font-family:'Cormorant Garamond',Georgia,serif; font-style:italic; font-size:18px; line-height:1.25; color:rgba(226,232,245,.72); }
+  .aw-strip .aw-btn{ padding:11px 24px; white-space:nowrap; }
+  @media (max-width:700px){ .aw-strip{ flex-wrap:wrap; padding:16px 18px; } .aw-s2{ flex-basis:100%; } .aw-strip .aw-btn{ flex:1; text-align:center; } }
   .aw-in{ position:relative; padding:26px 22px 20px; text-align:center; }
   .aw-x{ position:absolute; top:10px; right:10px; width:26px; height:26px; border-radius:50%; background:none; border:1px solid rgba(255,255,255,.12); color:rgba(226,232,245,.6); cursor:pointer; font-size:11px; }
   .aw-x:hover{ color:#fff; border-color:rgba(217,180,106,.4); }
@@ -719,7 +725,7 @@
   /* la publicidad solo se muestra con sesión iniciada (sin sesión ni siquiera se descarga: display:none + lazy) */
   .sqc-promo{ display:none; } html.sqc-logged .sqc-promo{ display:block; }
 </style>
-<link rel="stylesheet" href="nav.css?v=4">
+<link rel="stylesheet" href="nav.css?v=5">
 <link rel="icon" type="image/png" href="overlay/assets/logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,400&display=swap">
 </head>
@@ -738,6 +744,7 @@
       </div>
       <nav class="nav-pill">
         <a href="#" class="tab-link active" data-view="ranking">Ranking</a>
+        <a href="awards.html" class="sqc-org-only">Awards</a>
         <a href="#" class="tab-link" data-view="live">Live Games <span class="nav-badge zero" id="nav-live-count">0</span></a>
         <a href="encuentros.html">Encuentros <span class="nav-badge" id="nav-enc-count" style="display:none">0</span></a>
         <a href="estadisticas.html">Estadísticas</a>
@@ -760,6 +767,7 @@
 
     <!-- ===================== HERO ===================== -->
     <section class="hero" id="hero">
+      <a class="aw-strip sqc-org-only" href="awards.html"><span class="aw-s1">LeagueUch <i>Awards</i> 2026</span><span class="aw-s2">Un video, tu Wrapped del año, la votación y el mejor clip.</span><span class="aw-btn">Entrar</span></a>
       <div>
         <h1>El <em>SoloQ Challenge</em><br/>de la universidad</h1>
         <p class="lead">El ranking en vivo de los jugadores del equipo de esports. Sube en la ladder, aparece arriba. Actualizado automáticamente.</p>
