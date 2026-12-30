@@ -117,9 +117,16 @@
       <button class="atab-btn" data-g="comunidad">📺 Streams y tickets</button>
       <button class="atab-btn" data-g="pre">📝 Preinscripciones</button>
       <button class="atab-btn" data-g="ext">🌐 Externos</button>
+      <button class="atab-btn" data-g="awards" id="aw-tab" style="display:none">🏆 Awards</button>
     </div>
 
     <!-- ===== USUARIOS EXTERNOS (cuentas de la página que no son de la org) ===== -->
+    <!-- ===== AWARDS: quién ha votado (solo superadmin) ===== -->
+    <section class="atab" id="at-awards">
+      <div class="sub" id="aw-sub"></div>
+      <div class="box"><h2>Ya votaron <span class="n" id="aw-yes-n"></span><button class="btn btn-ghost" id="aw-re" style="margin-left:auto">Actualizar</button></h2><div class="list" id="aw-yes" style="max-height:none"></div></div>
+      <div class="box"><h2>Faltan por votar <span class="n" id="aw-no-n"></span></h2><div id="aw-no" style="line-height:1.8"></div></div>
+    </section>
     <section class="atab" id="at-ext">
       <div class="box">
         <h2>Usuarios externos <span class="n" id="ext-count"></span><button class="btn btn-ghost" id="ext-csv" style="margin-left:auto;padding:6px 12px;font-size:12px">⬇ Descargar CSV (Excel)</button></h2>
@@ -400,6 +407,19 @@
       $('xm-list').innerHTML = list.length ? list.map(x => `<div class="item"><div class="info"><div class="t">${esc(x.nickname)}</div>
         <div class="s">${x.spun_at ? 'Giró ' + fdate(x.spun_at) + (x.spins > 1 ? ` · ${Number(x.spins)} veces` : '') : 'La abrió ' + fdate(x.opened_at) + ' y no giró'}</div></div></div>`).join('') : '<div class="empty">Nadie todavía.</div>';
     })();
+
+    // ---- Awards: quién ha votado (solo superadmin: al resto el servidor responde 403 y la pestaña no aparece) ----
+    async function renderAwards(){
+      const d = await SQC.api('/admin/awards/quien'), yes = d.people.filter(p => p.at).sort((a, b) => new Date(b.at) - new Date(a.at)), no = d.people.filter(p => !p.at);
+      $('aw-tab').style.display = '';
+      $('aw-sub').textContent = (d.closed ? 'La votación ya cerró · ' : d.closesAt ? 'Cierra el ' + fdate(new Date(Date.parse(d.closesAt) - 6e4)) + ' · ' : '') + 'Muestra quién votó, no por quién.';
+      $('aw-yes-n').textContent = `(${yes.length} de ${d.people.length} · ${yes.filter(p => p.clips).length} también ordenaron los clips)`;
+      $('aw-yes').innerHTML = yes.length ? yes.map(p => `<div class="item"><div class="info"><div class="t">${esc(p.nick)}</div><div class="s">${fdate(p.at)} · ${p.clips ? 'también ordenó los clips' : 'le falta ordenar los clips'}</div></div></div>`).join('') : '<div class="empty">Nadie todavía.</div>';
+      $('aw-no-n').textContent = `(${no.length})`; $('aw-no').textContent = no.length ? no.map(p => p.nick).join(' · ') : 'Votaron todos.';
+    }
+    renderAwards().catch(() => {});
+    $('aw-tab').addEventListener('click', () => renderAwards().catch(e => toast(e.message)));
+    $('aw-re').addEventListener('click', () => renderAwards().then(() => toast('Actualizado')).catch(e => toast(e.message)));
 
     // ---- Uso del overlay ----
     const agoTxt = m => m<=3 ? '🟢 activo ahora' : (m<60 ? `hace ${m} min` : (m<1440 ? `hace ${Math.round(m/60)} h` : `hace ${Math.round(m/1440)} d`));

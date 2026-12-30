@@ -3238,6 +3238,19 @@ app.get('/api/wrapped/musica/:n', orgOnly, wrap(async (req, res) => {
   if (!song){ LU_MUSIC.delete(n); return res.status(404).json({ error:'No existe' }); }
   res.set({ 'Cache-Control': 'private, max-age=604800', 'Vary': 'Authorization', 'Content-Type': 'audio/mp4' }); res.send(song.data);
 }));
+// Quién ha votado en los Awards (solo superadmin). Dice quién y cuándo, nunca por quién votó.
+app.get('/api/admin/awards/quien', auth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.user.id !== SUPER_ID) return res.status(403).json({ error: 'Solo superadmin' });
+  const g = await luGala(null);
+  const votes = await q('SELECT user_id, category, updated_at FROM awards_votes WHERE updated_at >= $1', [g.since]), byU = {};
+  votes.forEach(r => (byU[r.user_id] = byU[r.user_id] || []).push(r));
+  const clips = new Set((await q('SELECT user_id FROM awards_clips WHERE updated_at >= $1', [g.since])).map(r => r.user_id));
+  const people = (await q('SELECT id, nickname FROM users WHERE org_ok IS NOT FALSE ORDER BY lower(nickname)')).map(u => {
+    const v = byU[u.id] || [];
+    return { nick: u.nickname, at: luComplete(v) ? new Date(Math.max(...v.map(r => +new Date(r.updated_at)))) : null, clips: clips.has(u.id) }; });
+  res.json({ closesAt: g.closesAt, closed: g.closed, people });
+}));
 app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
   const nick = {}; for (const u of [...(await q('SELECT id, nickname FROM users')), ...LU_GUESTS]) nick[u.id] = u.nickname;
   const g = await luGala(null), all = await q('SELECT user_id, category, picks FROM awards_votes WHERE updated_at >= $1', [g.since]);
