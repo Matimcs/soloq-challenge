@@ -207,15 +207,22 @@
   .now{ position:sticky; top:20px; } .now .scr{ position:relative; aspect-ratio:16/9; background:#000; border:1px solid var(--gold-line); } .now .scr > *{ position:absolute; inset:0; width:100%; height:100%; border:0; }
   .now .scr p{ display:grid; place-content:center; text-align:center; padding:20px; font-family:var(--serif); font-size:22px; color:var(--muted); }
   .now .cv{ z-index:2; padding:0; background:#04102e center/cover no-repeat; cursor:pointer; } .now .cv[hidden]{ display:none; } .now .cv u{ position:absolute; left:50%; bottom:9%; transform:translateX(-50%); width:58px; height:58px; display:grid; place-items:center; padding-left:4px; border-radius:50%; background:linear-gradient(180deg, var(--gold-hi), var(--gold)); color:#1a1204; font-size:20px; text-decoration:none; } .now .cv i{ position:absolute; left:0; right:0; bottom:13%; font-family:var(--serif); font-size:20px; color:var(--gold-hi); } .now .scr video{ object-fit:contain; cursor:pointer; } .now .cap button[hidden]{ display:none; }
-  .now .cap{ display:flex; align-items:baseline; gap:20px; } .now .cap h3{ margin-right:auto; } .now .cap button{ min-height:40px; padding:0; border:none; background:none; color:var(--gold-hi); font-family:var(--sans); font-size:14px; font-weight:600; cursor:pointer; } .now .cap button:hover{ text-decoration:underline; } .now .scr:fullscreen{ max-height:none; width:100vw; height:100vh; border:none; }
+  .now .cap{ display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 22px; } .now .cap h3{ margin-right:auto; } .now .cap div{ display:flex; gap:22px; } .now .cap button{ min-height:40px; padding:0; border:none; background:none; color:var(--gold-hi); font-family:var(--sans); font-size:14px; font-weight:600; white-space:nowrap; cursor:pointer; } .now .cap button:hover{ text-decoration:underline; } .now .cap button:disabled{ opacity:.35; cursor:default; text-decoration:none; }
+  /* Pantalla completa: va el reproductor entero, así se puede cambiar de clip sin salir. En iPhone (sin pantalla completa para esto) se cubre la ventana. */
+  .now.fs{ position:fixed; inset:0; z-index:9999; width:100vw; height:100vh; height:100dvh; padding:0; background:#000; cursor:none; } .now.fs.ui{ cursor:default; } .now.fs .scr{ width:100%; height:100%; max-height:none; aspect-ratio:auto; border:none; } .now.fs .cv{ background-size:contain; } .now.fs .by{ display:none; }
+  .now.fs .cap{ position:absolute; left:0; right:0; bottom:0; z-index:4; align-items:center; padding:60px max(28px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left)); background:linear-gradient(transparent, rgba(2,8,23,.92)); opacity:0; pointer-events:none; transition:opacity .25s; } .now.fs.ui .cap, .now.fs .scr.pz + .cap, .now.fs .scr.end + .cap{ opacity:1; pointer-events:auto; } .now.fs h3{ margin-top:0; font-size:26px; }
+  .now.fs .cap div{ gap:10px; } .now.fs .cap button{ min-height:46px; padding:0 18px; border:1px solid var(--gold-line); border-radius:2px; background:rgba(4,14,38,.75); font-size:15px; } .now.fs .cap button:hover:not(:disabled){ border-color:var(--gold-hi); text-decoration:none; } .now.fs .cv u{ bottom:17%; } body.fsv header, body.fsv footer, body.fsv .steps{ visibility:hidden; }
+  @media (max-width:600px){ .now .cap div{ width:100%; justify-content:space-between; gap:8px; } .now .cap button{ font-size:13.5px; } .now.fs .cap{ padding:50px 14px max(16px, env(safe-area-inset-bottom)); } .now.fs .cap div{ gap:6px; } .now.fs .cap button{ flex:1 1 auto; padding:0 6px; font-size:13px; } }
   .now h3{ font-family:var(--serif); font-weight:500; font-size:34px; line-height:1.1; margin-top:18px; overflow-wrap:anywhere; } .now .by{ font-size:14px; color:var(--muted); margin-top:6px; }
-  .clip{ padding:16px 0; border-bottom:1px solid var(--gold-line); } .clip:first-child{ border-top:1px solid var(--gold-line); }
-  .clip .see{ display:grid; grid-template-columns:112px 1fr; gap:14px; align-items:center; width:100%; padding:0; background:none; border:none; color:var(--text); font-family:var(--sans); text-align:left; cursor:pointer; }
+  .oh small{ float:right; font-family:var(--sans); font-size:12.5px; line-height:24px; color:var(--muted); } .oh{ font-family:var(--serif); font-size:20px; line-height:1.2; color:var(--gold-hi); padding:0 0 10px; } .clip + .oh, .slot + .oh{ margin-top:26px; }
+  .clip, .slot{ display:flex; align-items:center; gap:12px; min-height:76px; padding:8px 0; border-top:1px solid var(--gold-line); } .clip em, .slot em{ flex:0 0 40px; font-family:var(--serif); font-style:normal; font-size:26px; line-height:1; color:var(--gold-hi); font-variant-numeric:lining-nums; } .slot em{ opacity:.5; } .slot span{ font-size:14.5px; color:var(--muted); }
+  .clip .see{ flex:1; min-width:0; display:grid; grid-template-columns:100px minmax(0, 1fr); gap:14px; align-items:center; padding:0; background:none; border:none; color:var(--text); font-family:var(--sans); text-align:left; cursor:pointer; }
   .clip .th{ position:relative; display:grid; place-items:center; aspect-ratio:16/9; overflow:hidden; background:var(--navy-2); border:1px solid var(--gold-line); color:var(--gold-hi); font-size:16px; } .clip .th img, .clip .th video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; } .clip .th u{ position:absolute; right:7px; bottom:4px; font-size:10px; text-decoration:none; text-shadow:0 0 6px #000; } .now h3, .clip b{ font-variant-numeric:lining-nums; }
   .clip.play .th{ border-color:var(--gold-hi); } .clip b{ display:block; font-family:var(--serif); font-weight:500; font-size:21px; line-height:1.15; overflow-wrap:anywhere; } .clip small{ font-size:12.5px; color:var(--muted); }
-  .pos{ display:flex; gap:8px; margin-top:12px; } .pos button{ flex:1; height:44px; background:none; border:1px solid var(--gold-line); border-radius:2px; color:var(--muted); font-family:var(--serif); font-size:19px; font-variant-numeric:lining-nums; cursor:pointer; transition:background .2s, color .2s; }
-  .pos button:hover{ border-color:var(--gold); color:var(--text); } .pos button.on{ background:linear-gradient(180deg, var(--gold-hi), var(--gold)); color:#1b1404; border-color:var(--gold); font-weight:600; } .pos button.used:not(.on){ opacity:.5; }
-  @media (min-width:981px){ body[data-st="clips"] .steps{ padding:10px 0 18px; } #st-clips .sec-h{ display:none; } .now .scr{ max-height:calc(100vh - 290px); width:100%; } .clip{ position:relative; padding:8px 0; } .clip .see{ align-items:start; min-height:70px; grid-template-columns:124px 1fr; } .clip b{ font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .clip small{ display:block; line-height:1.2; } .clip .see > span:last-child{ min-width:0; } .pos{ position:absolute; left:138px; right:0; bottom:8px; margin:0; gap:5px; } .pos button{ height:31px; font-size:16px; } #st-clips .send-box{ margin-top:12px !important; } #st-clips .send-box .btn-gold{ margin-top:12px; } }
+  .ord{ display:flex; gap:6px; } .ord button{ min-width:40px; height:44px; padding:0; background:none; border:1px solid var(--gold-line); border-radius:2px; color:var(--text); font-family:var(--sans); font-size:16px; cursor:pointer; } .ord button:hover:not(:disabled){ border-color:var(--gold-hi); color:var(--gold-hi); } .ord button:disabled{ opacity:.28; cursor:default; } .ord .add{ padding:0 14px; background:linear-gradient(180deg, var(--gold-hi), var(--gold)); border-color:var(--gold); color:#1b1404; font-size:14px; font-weight:700; } .ord .add:hover:not(:disabled){ color:#1b1404; filter:brightness(1.06); }
+  @media (hover:hover) and (pointer:fine){ .clip[data-dr], .clip[data-dr] .see{ cursor:grab; } } .clip[data-dr]{ user-select:none; } .clip.drag{ position:relative; z-index:3; background:#0a1f4d; opacity:.92; pointer-events:none; } .clip.dn{ box-shadow:inset 0 -3px 0 var(--gold-hi) !important; } .clip.over, .slot.over{ box-shadow:inset 0 3px 0 var(--gold-hi); }
+  @media (min-width:981px){ body[data-st="clips"] .steps{ padding:10px 0 18px; } #st-clips .sec-h{ display:none; } .now .scr{ max-height:calc(100vh - 290px); width:100%; } .now.fs .scr{ max-height:none; } .clip, .slot{ min-height:66px; padding:5px 0; } .clip .see{ grid-template-columns:92px minmax(0, 1fr); } .clip b{ font-size:18px; } .ord button{ min-width:34px; height:36px; } #st-clips .send-box{ margin-top:12px !important; } #st-clips .send-box .btn-gold{ margin-top:12px; } }
+  @media (max-width:600px){ .clip, .slot{ gap:8px; } .clip em, .slot em{ flex-basis:32px; font-size:22px; } .clip .see{ grid-template-columns:74px minmax(0, 1fr); gap:10px; } .clip b{ font-size:18px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ord{ gap:4px; } } @media (max-width:350px){ .clip em + .see{ grid-template-columns:1fr; } .clip em + .see .th{ display:none; } }
   @media (max-width:980px){ .clips{ grid-template-columns:minmax(0, 1fr); gap:22px; } .now{ top:0; z-index:3; background:#04102e; padding-bottom:12px; } .now h3{ font-size:25px; margin-top:12px; } }
   header .user-pill, header .login-pill{ background:rgba(217,180,106,.1); border:1px solid var(--gold-line); color:var(--gold-hi); min-width:0; } header .user-pill .uava{ color:var(--gold-hi); }
   header .user-pill > span:last-child{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px; } header .download-pill{ display:none !important; }
@@ -472,14 +479,14 @@
     G = D.gala; CLIPS = G.clips;
     if (G.preview && !CLIPS.length) CLIPS = [1, 2, 3, 4, 5].map(i => ({ id: 'demo' + i, title: 'Clip ' + i, by: 'Aquí va el nombre', demo: true }));
     try { RANK = JSON.parse(localStorage.getItem(seenKey('orden'))) || []; } catch (e) {} const ok = r => Array.isArray(r) && r.length === CLIPS.length && r.every(x => !x || CLIPS.some(c => c.id === x));
-    if (!ok(RANK)) RANK = G.clipVote ? [...G.clipVote] : CLIPS.map(() => null);
+    if (!ok(RANK)) RANK = G.clipVote ? [...G.clipVote] : CLIPS.map(() => null); RANK = [...RANK.filter(Boolean), ...RANK.filter(x => !x)];
     STEPS = [(G.video || G.preview) && ['video', 'Video', 'Para empezar, con sonido'], G.wrapped && ['wrapped', 'Tu Wrapped', 'Tu año en la SoloQ'], ['votar', 'Votación', `${D.categories.length} categorías`], CLIPS.length && ['clips', 'Mejor clip', `Ordena los ${CLIPS.length}`]].filter(Boolean);
     document.querySelector('.eyebrow').textContent = 'Organización LeagueUch';
     addEventListener('hashchange', route); route();
   }
   const route = () => { const k = location.hash.slice(1); show(k === 'fin' && !G.closed && STEPS.every(s => done(s[0])) ? 'fin' : ['votar', 'clips'].includes(k) && has(k) && can(k) ? k : 'inicio'); };
   function show(st){
-    if (document.body.dataset.st === 'clips' && st !== 'clips') $('c-now').innerHTML = '';
+    if (document.body.dataset.st === 'clips' && st !== 'clips'){ full(false); $('c-now').innerHTML = ''; }
     document.body.dataset.st = st; closePick(); scrollTo(0, 0);
     const nx = (STEPS.find(s => !done(s[0])) || [])[0], fresh = nx === STEPS[0][0];
     $('acts').innerHTML = `<ol class="acts">${STEPS.map((s, i) => `<li><button data-go="${s[0]}" ${can(s[0]) ? '' : 'disabled'}><i>${ROMAN[i]}</i><b>${s[1]}</b><span>${G.closed && s[0] === 'votar' ? 'Cerrada' : G.closed && s[0] === 'clips' ? 'Ver de nuevo' : done(s[0]) ? 'Listo' : s[2]}</span></button></li>`).join('')}</ol>
@@ -521,14 +528,25 @@
   const BLOB = {}, FAIL = new Set();
   const clipBlob = id => BLOB[id] = BLOB[id] || fetch('/api/awards/clip/' + encodeURIComponent(id), { headers: { Authorization: 'Bearer ' + localStorage.getItem('sqc_token') } }).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => URL.createObjectURL(b)).catch(() => { delete BLOB[id]; return null; });
   async function preload(){ for (const c of CLIPS) if (c.own && document.body.dataset.st === 'clips') await clipBlob(c.id); }
+  // Pantalla completa del reproductor. Los botones aparecen al mover el mouse, al tocar, en pausa y al terminar.
+  let WAKE = 0;
+  const wake = () => { $('c-now').classList.add('ui'); clearTimeout(WAKE); WAKE = setTimeout(() => $('c-now').classList.remove('ui'), 2600); };
+  const fsOn = on => { $('c-now').classList.toggle('fs', on); document.body.classList.toggle('fsv', on); document.body.style.overflow = on ? 'hidden' : ''; const b = $('c-fs'); if (b) b.textContent = on ? 'Salir' : 'Pantalla completa'; wake(); };
+  function full(on){ if (!on){ if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); if ($('c-now').classList.contains('fs')) fsOn(false); return; }
+    fsOn(true); if (document.fullscreenEnabled) $('c-now').requestFullscreen().catch(() => {}); }   // si el navegador no la da, igual queda cubriendo la ventana
+  document.addEventListener('fullscreenchange', () => { const on = document.fullscreenElement === $('c-now'); if (on !== $('c-now').classList.contains('fs')) fsOn(on); });
+  ['pointermove', 'pointerdown', 'focusin'].forEach(e => $('c-now').addEventListener(e, wake));
+  document.addEventListener('keydown', e => { if (!$('c-now').classList.contains('fs')) return; const v = $('c-now').querySelector('video');
+    if (e.key === 'Escape' && !document.fullscreenElement) full(false);
+    else if (v && v.src && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')){ v.currentTime = Math.max(0, v.currentTime + (e.key === 'ArrowLeft' ? -5 : 5)); wake(); }
+    else if (v && v.src && e.key === ' ' && e.target.tagName !== 'BUTTON'){ e.preventDefault(); v.click(); } });
   function playClip(id, auto){ const c = CLIPS.find(x => x.id === id), own = c.own && !FAIL.has(id), yt = own && media(c.url).yt; PLAY = id;
     $('c-now').innerHTML = `<div class="scr">${c.demo ? '<p>Aquí se ve el clip</p>' : own ? `<video playsinline aria-label="${esc(c.title)}"></video><button class="cv" aria-label="Ver ${esc(c.title)}"${yt ? ` style="background-image:url(https://i.ytimg.com/vi/${yt}/hq720.jpg)"` : ''}><u>▶</u></button>` : player(c.url, auto)}</div>
-      <div class="cap"><h3>${esc(c.title)}</h3>${c.demo ? '' : '<button id="c-re">Repetir</button><button id="c-fs">Pantalla completa</button>'}</div>${c.by ? `<div class="by">${esc(c.by)}</div>` : ''}`;
+      <div class="cap"><h3>${esc(c.title)}</h3>${c.demo ? '' : `<div><button id="c-pv"${CLIPS[0] === c ? ' disabled' : ''}>Anterior</button><button id="c-re">Repetir</button><button id="c-nx"${CLIPS[CLIPS.length - 1] === c ? ' disabled' : ''}>Siguiente</button><button id="c-fs">${$('c-now').classList.contains('fs') ? 'Salir' : 'Pantalla completa'}</button></div>`}</div>${c.by ? `<div class="by">${esc(c.by)}</div>` : ''}`;
     document.querySelectorAll('.clip').forEach(el => el.classList.toggle('play', el.dataset.id === id));
     clearInterval(NOCC); if (c.demo) return;
     const scr = $('c-now').querySelector('.scr'), v = scr.querySelector('video'), cv = scr.querySelector('.cv');
-    if (!document.fullscreenEnabled && !(v && v.webkitEnterFullscreen)) $('c-fs').hidden = true;
-    $('c-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else if (document.fullscreenEnabled) scr.requestFullscreen().catch(() => {}); else v.webkitEnterFullscreen(); };
+    const at = CLIPS.indexOf(c); $('c-pv').onclick = () => playClip(CLIPS[at - 1].id, true); $('c-nx').onclick = () => playClip(CLIPS[at + 1].id, true); $('c-fs').onclick = () => full(!$('c-now').classList.contains('fs')); wake();
     $('c-re').onclick = () => { if (!v) return playClip(id, true); v.currentTime = 0; start(); };
     // YouTube: sin sus subtítulos automáticos, se apagan mientras el clip está a la vista
     if (!own){ const f = scr.querySelector('iframe[src*="youtube"]'); let n = 0;
@@ -538,30 +556,41 @@
     const start = async () => {
       if (!v.src){ icon('<i>Cargando…</i>'); const u = await clipBlob(id); if (!here()) return; if (!u) return bad(); v.src = u; }
       try { await v.play(); } catch (e) { if (here() && e.name === 'NotAllowedError') icon('<u>▶</u>'); } };   // sin permiso para partir solo (iPhone): queda el botón
-    v.onplaying = () => { cv.hidden = true; scr.classList.remove('pz'); }; v.onpause = () => scr.classList.toggle('pz', !v.ended); v.onended = () => { icon('<u>▶</u>'); cv.hidden = false; }; v.onerror = bad;
+    v.onplaying = () => { cv.hidden = true; scr.classList.remove('pz', 'end'); }; v.onpause = () => scr.classList.toggle('pz', !v.ended); v.onended = () => { icon('<u>▶</u>'); cv.hidden = false; scr.classList.add('end'); }; v.onerror = bad;
     v.onclick = () => v.paused ? v.play().catch(() => {}) : v.pause(); cv.onclick = start;
     if (auto) start(); else clipBlob(id).then(u => { if (u && here() && !v.src) v.src = u; }); }
-  const thumb = c => { const m = c.demo ? {} : media(c.url); return m.yt ? `<img src="https://i.ytimg.com/vi/${m.yt}/mqdefault.jpg" alt="">` : m.file ? `<video src="${esc(m.file)}#t=1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''; };
+  const thumb = c => { const m = c.demo ? {} : media(c.url); return m.yt ? `<img src="https://i.ytimg.com/vi/${m.yt}/mqdefault.jpg" alt="" draggable="false">` : m.file ? `<video src="${esc(m.file)}#t=1" preload="metadata" muted playsinline tabindex="-1"></video>` : ''; };
+  // Dos listas: «Tu orden» (se sube, se baja, se saca o se arrastra) y «Por ordenar» (cada clip entra en el siguiente lugar)
   function drawClips(){
-    const n = CLIPS.length;
-    if (!$('c-list').children.length){
-      $('c-list').innerHTML = CLIPS.map(c => `<div class="clip" data-id="${esc(c.id)}"><button class="see" aria-label="Ver ${esc(c.title)}"><span class="th">${thumb(c)}<u>▶</u></span><span><b>${esc(c.title)}</b>${c.by ? `<small>${esc(c.by)}</small>` : ''}</span></button>
-        <div class="pos" role="group" aria-label="Lugar de ${esc(c.title)}">${RANK.map((_, i) => `<button data-p="${i}">${i + 1}.º</button>`).join('')}</div></div>`).join('');
-      document.querySelectorAll('.clip').forEach(el => { const id = el.dataset.id; el.querySelector('.see').onclick = () => playClip(id, true); el.querySelectorAll('.pos button').forEach(b => b.onclick = () => place(id, +b.dataset.p)); });
-    }
-    document.querySelectorAll('.clip').forEach(el => el.querySelectorAll('.pos button').forEach((b, i) => { const on = RANK[i] === el.dataset.id; b.classList.toggle('on', on); b.classList.toggle('used', !!RANK[i]); b.setAttribute('aria-pressed', on); }));
+    const n = CLIPS.length, done = RANK.filter(Boolean), rest = CLIPS.filter(c => !done.includes(c.id)), T = c => esc(c.title);
+    const see = c => `<button class="see" aria-label="Ver ${T(c)}"><span class="th">${thumb(c)}<u>▶</u></span><span><b>${T(c)}</b>${c.by ? `<small>${esc(c.by)}</small>` : ''}</span></button>`;
+    const row = (c, num, btns) => `<div class="clip${c.id === PLAY ? ' play' : ''}" data-id="${esc(c.id)}"${G.closed ? '' : ' data-dr'}>${num}${see(c)}${G.closed ? '' : `<div class="ord">${btns}</div>`}</div>`;
+    $('c-list').innerHTML = (done.length || !G.closed ? `<div class="oh">Tu orden${done.length > 1 && !G.closed ? `<small>${matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Arrastra o usa las flechas' : 'Usa las flechas para cambiarlo'}</small>` : ''}</div>` : '')
+      + done.map((id, i) => { const c = CLIPS.find(x => x.id === id); return row(c, `<em>${i + 1}.º</em>`, `<button data-a="up" aria-label="Subir ${T(c)}" title="Subir"${i ? '' : ' disabled'}>↑</button><button data-a="down" aria-label="Bajar ${T(c)}" title="Bajar"${i < done.length - 1 ? '' : ' disabled'}>↓</button><button data-a="out" aria-label="Sacar ${T(c)} del orden" title="Sacar">✕</button>`); }).join('')
+      + (rest.length && !G.closed ? `<div class="slot"><em>${done.length + 1}.º</em><span>${done.length ? '¿Cuál le sigue? Elígelo abajo.' : 'Elige abajo el que más te gustó.'}</span></div>` : '')
+      + (rest.length ? `<div class="oh">${G.closed ? 'Los clips' : 'Por ordenar'}</div>` + rest.map(c => row(c, '', `<button class="add" data-a="add" aria-label="Poner ${T(c)} en el ${done.length + 1}.º lugar">Poner ${done.length + 1}.º</button>`)).join('') : '');
+    $('c-list').querySelectorAll('.clip').forEach(el => { const id = el.dataset.id; el.querySelector('.see').onclick = () => playClip(id, true); el.querySelectorAll('.ord button').forEach(b => b.onclick = () => place(id, b.dataset.a));
+      // Arrastrar con el mouse: la fila sigue al puntero y se suelta sobre un lugar de «Tu orden»
+      if (!G.closed) el.onpointerdown = e => { if (e.button || e.pointerType === 'touch' || e.target.closest('.ord')) return; const y0 = e.clientY; let to = null, on = false;
+        const move = m => { if (!on && Math.abs(m.clientY - y0) < 7) return; on = true; el.classList.add('drag'); el.style.transform = `translateY(${m.clientY - y0}px)`; to = null;
+          $('c-list').querySelectorAll('.clip, .slot').forEach(x => { const at = x.classList.contains('slot') ? done.length : done.indexOf(x.dataset.id), b = x.getBoundingClientRect(), hit = x !== el && at >= 0 && m.clientY >= b.top && m.clientY < b.bottom; x.classList.toggle('over', hit); x.classList.toggle('dn', hit && done.indexOf(id) >= 0 && done.indexOf(id) < at); if (hit) to = at; }); };
+        const end = u => { removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); if (!on) return;
+          addEventListener('click', c => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true }); setTimeout(() => dispatchEvent(new Event('click')), 0);   // soltar no debe contar como clic en el clip
+          if (u.type === 'pointerup' && to != null) place(id, Math.min(to, done.includes(id) ? done.length - 1 : done.length)); else drawClips(); };
+        addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end); }; });
     const left = RANK.filter(x => !x).length, sent = G.clipVote && G.clipVote.join() === RANK.join();
-    $('c-p').textContent = sent ? 'Tu orden está enviado. Eso fue todo, gracias por este año.' : left === n ? 'Mira los clips y dale un lugar a cada uno. El 1.º es el mejor.' : left ? `Te ${left === 1 ? 'falta 1 clip' : `faltan ${left} clips`} por ordenar.` : G.clipVote ? 'Cambiaste el orden. Reenvíalo para que cuente.' : 'Los tienes todos. Envía tu orden para que cuente.';
-    if (G.closed){ $('c-p').textContent = 'La votación ya cerró, pero puedes volver a ver los clips.'; $('c-send').style.display = 'none'; document.querySelectorAll('.pos').forEach(p => p.style.display = 'none'); return; }
+    $('c-p').textContent = sent ? 'Tu orden está enviado. Eso fue todo, gracias por este año.' : left === n ? 'Mira los clips y ponlos en orden, del que más te gustó al que menos.' : left ? `Te ${left === 1 ? 'falta 1 clip' : `faltan ${left} clips`} por ordenar.` : G.clipVote ? 'Cambiaste el orden. Reenvíalo para que cuente.' : 'Los tienes todos. Envía tu orden para que cuente.';
+    if (G.closed){ $('c-p').textContent = 'La votación ya cerró, pero puedes volver a ver los clips.'; $('c-send').style.display = 'none'; return; }
     $('c-send').textContent = sent ? 'Enviado ✓' : G.clipVote ? 'Reenviar mi orden' : 'Enviar mi orden'; $('c-send').disabled = !!left || sent;
   }
-  // Un lugar por clip: si ya estaba ocupado, los dos intercambian. El último que queda se pone solo.
-  function place(id, p){
-    const from = RANK.indexOf(id), other = RANK[p];
-    if (from === p) RANK[p] = null;
-    else { RANK[p] = id; if (from >= 0) RANK[from] = other;
-      const free = RANK.indexOf(null), rest = CLIPS.filter(c => !RANK.includes(c.id)); if (rest.length === 1 && free >= 0 && RANK.filter(x => !x).length === 1) RANK[free] = rest[0].id; }
+  // a: 'add' (siguiente lugar), 'up', 'down', 'out' o un número (soltado en ese lugar). El último que queda se pone solo.
+  function place(id, a){
+    const L = RANK.filter(Boolean), i = L.indexOf(id); if (i >= 0) L.splice(i, 1);
+    if (a !== 'out') L.splice(a === 'add' ? L.length : a === 'up' ? i - 1 : a === 'down' ? i + 1 : a, 0, id);
+    const rest = CLIPS.filter(c => !L.includes(c.id)); if (rest.length === 1 && a !== 'out' && i < 0) L.push(rest[0].id);
+    RANK = CLIPS.map((_, k) => L[k] || null);
     try { localStorage.setItem(seenKey('orden'), JSON.stringify(RANK)); } catch (e) {} drawClips();
+    const el = [...document.querySelectorAll('.clip')].find(x => x.dataset.id === id), b = el && (el.querySelector(`[data-a="${a}"]:not(:disabled)`) || el.querySelector('.ord button:not(:disabled)')); if (b) b.focus({ preventScroll: true });
   }
   $('c-send').addEventListener('click', async () => {
     if (CLIPS[0].demo) return toast('Faltan los clips: esto es solo una muestra.');
