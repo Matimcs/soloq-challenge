@@ -3132,6 +3132,9 @@ const LU_AWARDS = [
   { id:'mentalista', name:'Más mentalista',           icon:'🔮', desc:'Siempre tiene una teoría sobre el mental.' },
   { id:'pala',       name:'Más alérgico a la pala',   icon:'🪏', desc:'Le hace el quite a la pala como nadie.' },
 ];
+// Candidatos de la org sin cuenta en la página: id negativo fijo (queda guardado en los votos, no cambiarlo).
+const LU_GUESTS = [{ id: -1, nickname: 'Yutsero', avatar: 'https://ddragon.leagueoflegends.com/cdn/16.24.1/img/champion/Blitzcrank.png' }, { id: -2, nickname: 'Dekai' }, { id: -3, nickname: 'Pumajuego' }];
+const LU_NO_NOMINEE = new Set([30]);   // Watonachana: puede votar, pero no se puede votar por esta cuenta
 const LU_AWARDS_BY_ID = Object.fromEntries(LU_AWARDS.map(a => [a.id, a]));
 // Vista previa: por ahora solo la ven estos usuarios (1 = SionAntisionista, 13 = Maio, 8 = matotomatoxd). Al resto se le abre con la gala.
 const LU_AWARDS_PREVIEW = new Set([1, 13, 8]);
@@ -3171,7 +3174,7 @@ app.get('/api/awards', orgOnly, awardsGate, wrap(async (req, res) => {   // solo
     const media = new Set((await luMemo('media', 'SELECT id FROM awards_media')).map(r => r.id));   // clips guardados en la base: se ven sin la interfaz de YouTube encima
     gala = { preview: !g.open, closed: g.closed, closesAt: g.closesAt, video: g.video, wrapped: !!(await q1('SELECT 1 ok FROM wrapped WHERE user_id=$1', [me])), clips: g.clips.map(c => ({ id: c.id, url: c.url, title: c.title, by: c.by || null, own: media.has(c.id) })),
       clipVote: cv && cv.ranking.length === ids.length && cv.ranking.every(i => ids.includes(i)) ? cv.ranking : null }; }
-  res.json({ categories: LU_AWARDS, candidates: users.map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, submitted: luComplete(mine), voters, gala });
+  res.json({ categories: LU_AWARDS, candidates: [...users.filter(u => !LU_NO_NOMINEE.has(u.id)), ...LU_GUESTS].sort((a, b) => a.nickname.localeCompare(b.nickname, 'es', { sensitivity: 'base' })).map(u => ({ id: u.id, nick: u.nickname, avatar: u.avatar || null })), me, votes, submitted: luComplete(mine), voters, gala });
 }));
 const LU_CLIPS = new Map();
 app.get('/api/awards/clip/:id', orgOnly, awardsGate, wrap(async (req, res) => {
@@ -3194,7 +3197,7 @@ app.post('/api/awards/clips', auth, orgOnly, awardsGate, luOpenVote, wrap(async 
 app.post('/api/awards/submit', auth, orgOnly, awardsGate, luOpenVote, wrap(async (req, res) => {
   const body = (req.body && req.body.votes) || {};
   const elba = await q1("SELECT id FROM users WHERE lower(nickname)='elba'");
-  const valid = new Set((await q('SELECT id FROM users')).map(u => u.id));
+  const valid = new Set([...(await q('SELECT id FROM users')), ...LU_GUESTS].map(u => u.id).filter(i => !LU_NO_NOMINEE.has(i)));
   const rows = [];
   for (const cat of LU_AWARDS){
     const picks = [...new Set((Array.isArray(body[cat.id]) ? body[cat.id] : []).map(Number).filter(Number.isInteger))];
@@ -3236,7 +3239,7 @@ app.get('/api/wrapped/musica/:n', orgOnly, wrap(async (req, res) => {
   res.set({ 'Cache-Control': 'private, max-age=604800', 'Vary': 'Authorization', 'Content-Type': 'audio/mp4' }); res.send(song.data);
 }));
 app.get('/api/admin/awards', auth, requireAdmin, wrap(async (req, res) => {
-  const nick = {}; for (const u of await q('SELECT id, nickname FROM users')) nick[u.id] = u.nickname;
+  const nick = {}; for (const u of [...(await q('SELECT id, nickname FROM users')), ...LU_GUESTS]) nick[u.id] = u.nickname;
   const g = await luGala(null), all = await q('SELECT user_id, category, picks FROM awards_votes WHERE updated_at >= $1', [g.since]);
   const byU = {}; all.forEach(r => (byU[r.user_id] = byU[r.user_id] || []).push(r));
   const done = new Set(Object.keys(byU).filter(u => luComplete(byU[u])).map(Number));
