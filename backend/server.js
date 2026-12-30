@@ -5415,10 +5415,10 @@ function startEmbeddedRunner(){
         try {
           const pls = (liveData.players || []).map(pl => ({ rid:(pl.rid||'').toLowerCase(), abs:absLPof(pl.tier, pl.div, pl.lp), tier: pl.tier || null })).filter(x => x.rid && x.abs != null);
           if (pls.length){
-            // el tier del peak se guarda cuando se marca un peak nuevo (para mostrar Gran Maestro / Challenger en la vista Peak)
+            // el tier del peak se guarda cuando se marca un peak nuevo (para mostrar Gran Maestro / Challenger en la vista Peak). Riot sube a Challenger una vez al día: si llega con los mismos LP del peak, se corrige.
             const vals = pls.map((_, i) => `($${i*3+1},$${i*3+2},$${i*3+3})`).join(',');
             await q(`INSERT INTO peak_lp (rid, peak_abs, peak_tier) VALUES ${vals} ON CONFLICT (rid) DO UPDATE SET
-              peak_tier = CASE WHEN EXCLUDED.peak_abs > peak_lp.peak_abs THEN EXCLUDED.peak_tier ELSE coalesce(peak_lp.peak_tier, CASE WHEN EXCLUDED.peak_abs = peak_lp.peak_abs THEN EXCLUDED.peak_tier END) END,
+              peak_tier = CASE WHEN EXCLUDED.peak_abs > peak_lp.peak_abs THEN EXCLUDED.peak_tier WHEN EXCLUDED.peak_abs = peak_lp.peak_abs AND (peak_lp.peak_tier IS NULL OR EXCLUDED.peak_tier = 'CHALLENGER') THEN EXCLUDED.peak_tier ELSE peak_lp.peak_tier END,
               peak_abs=GREATEST(peak_lp.peak_abs, EXCLUDED.peak_abs), updated_at=now()`, pls.flatMap(x => [x.rid, x.abs, x.tier]));
           }
         } catch {}
