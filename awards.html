@@ -504,8 +504,9 @@
     $('film').classList.add('on'); document.body.style.overflow = 'hidden'; $('f-skip').textContent = 'Saltar video'; $('f-skip').focus({ preventScroll: true });
     if (!m){ box.innerHTML = '<div class="none"><p>Aquí va tu video, a pantalla completa.<br>Al terminar, pasa solo al Wrapped.</p></div>'; $('f-skip').textContent = 'Continuar'; return; }
     if (m.yt){ box.innerHTML = '<div id="f-yt"></div>';
-      let cc = 0, n = 0;   // el video ya trae sus subtítulos: se apagan los automáticos de YouTube, que los recarga al partir (por eso se insiste unos segundos)
-      ytApi().then(Y => { if ($('f-yt')) new Y.Player('f-yt', { videoId: m.yt, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3 }, events: { onReady: e => e.target.playVideo(), onStateChange: e => { if (e.data === 0) return endFilm(); if (e.data === 1 && !cc) cc = setInterval(() => { if (++n > 20 || !$('f-yt')) return clearInterval(cc); try { e.target.unloadModule('captions'); } catch {} }, 500); }, onError: fail } }); }).catch(fail); return; }
+      let cc = 0;   // el video ya trae sus subtítulos: se apagan los automáticos de YouTube apenas los carga, y se insiste mientras dure porque puede volver a cargarlos
+      const off = p => { try { p.setOption('captions', 'track', {}); p.unloadModule('captions'); } catch {} };
+      ytApi().then(Y => { if ($('f-yt')) new Y.Player('f-yt', { videoId: m.yt, host: 'https://www.youtube-nocookie.com', playerVars: { autoplay: 1, rel: 0, playsinline: 1, iv_load_policy: 3 }, events: { onReady: e => e.target.playVideo(), onApiChange: e => off(e.target), onStateChange: e => { if (e.data === 0){ clearInterval(cc); return endFilm(); } off(e.target); if (e.data === 1 && !cc) cc = setInterval(() => $('f-yt') ? off(e.target) : clearInterval(cc), 500); }, onError: fail } }); }).catch(fail); return; }
     if (m.tw){ box.innerHTML = player(G.video, true); return; }
     const v = document.createElement('video'); v.src = m.file; v.controls = v.playsInline = true; v.onended = endFilm; v.onerror = fail; box.replaceChildren(v); v.play().catch(() => {});
   }
@@ -530,7 +531,7 @@
     $('c-re').onclick = () => { if (!v) return playClip(id, true); v.currentTime = 0; start(); };
     // YouTube: sin sus subtítulos automáticos, se apagan mientras el clip está a la vista
     if (!own){ const f = scr.querySelector('iframe[src*="youtube"]'); let n = 0;
-      if (f) NOCC = setInterval(() => { if (!f.isConnected || ++n > 240) return clearInterval(NOCC); f.contentWindow.postMessage(JSON.stringify({ event:'command', func:'unloadModule', args:['captions'] }), 'https://www.youtube-nocookie.com'); }, 500);
+      if (f) NOCC = setInterval(() => { if (!f.isConnected || ++n > 240) return clearInterval(NOCC); [['setOption', ['captions', 'track', {}]], ['unloadModule', ['captions']]].forEach(([func, args]) => f.contentWindow.postMessage(JSON.stringify({ event:'command', func, args }), 'https://www.youtube-nocookie.com')); }, 500);
       return; }
     const icon = x => { cv.innerHTML = x; }, here = () => v.isConnected, bad = () => { if (here()){ FAIL.add(id); playClip(id, auto); } };
     const start = async () => {
