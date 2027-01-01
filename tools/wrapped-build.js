@@ -60,6 +60,8 @@ function fill(t, o){
   rows = base.filter(r => det.has(r.mid + r.pu)).map(r => { const x = det.get(r.mid + r.pu); return { ...r, who: who[r.pu], e: +r.e, gs: +x.gs, f: x.f, c: x.c || {} }; });
   if (rawF) fs.writeFileSync(rawF, JSON.stringify({ rows, all, who }));   // copia local para probar sin volver a leer la base
   }
+  let out = []; try { out = JSON.parse(fs.readFileSync(path.join(B, 'wrapped-textos.local.json'), 'utf8'))._fuera || []; } catch {}   // quien no lleva Wrapped ni sale en las listas de los demás
+  rows = rows.filter(r => !out.includes(r.who));
   const W = computeWrapped(rows, all, who);
   // mejor elo del año (por la cuenta más alta)
   const TV = ['IRON','BRONZE','SILVER','GOLD','PLATINUM','EMERALD','DIAMOND'];
