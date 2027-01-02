@@ -221,6 +221,10 @@ const REFUND_FIX = new Set([1797983942346]);   // k1sseshugs 22-dic, Nautilus (C
 for (const pu of Object.keys(matchStore)){ const st = matchStore[pu]; if (!st || !Array.isArray(st.lpGames)) continue;
   for (const g of st.lpGames) if (g && !g.win && !g.refunded && g.delta < 0 && REFUND_FIX.has(+g.end)) { g.refunded = g.delta; g.delta = 0; }
   for (const g of (st.games || [])) if (g && REFUND_FIX.has(+g.end)) g.refunded = true; }
+// Derrotas jugadas estando ya en 0 LP que habían quedado como mitigadas: son derrotas normales (Riot no tenía LP que quitar).
+const FLOOR_FIX = new Set([1798690557843]);   // Yutsero 31-dic, Janna
+for (const pu of Object.keys(matchStore)){ const st = matchStore[pu]; if (!st || !Array.isArray(st.lpGames)) continue;
+  for (const g of st.lpGames) if (g && !g.win && g.delta === 0 && !g.remake && FLOOR_FIX.has(+g.end)) { g.floor = true; delete g.zeroAt; } }
 const encounterStore = loadJSON(ENC_FILE, {}); // matchId -> { id, end, players:[{nm,rid,win,champ}] }
 const REGION_FILE = path.join(CACHE_DIR, 'regions.json');
 const regionStore = loadJSON(REGION_FILE, {}); // puuid -> plataforma real (la2, br1, na1…) para league/spectator
@@ -565,6 +569,7 @@ async function updatePlayerStats(puuid, entry, rid){
     const dur = m.info.gameDuration || 0;
     const remake = dur > 0 && dur < 300 || !!me.gameEndedInEarlySurrender;
     const g = { id, win: !!me.win, champ: me.championName, end: m.info.gameEndTimestamp || 0, pos: me.teamPosition || me.individualPosition || '', remake };
+    if (!me.win && !me.wasAfk && m.info.participants.some(p => p.teamId === me.teamId && p.puuid !== puuid && p.wasAfk)) g.afkMate = true;
     if (noLpLoss(me)) g.noLp = true;   // derrota sin LP (terminada por conducta disruptiva)
     if (isVoidLoss(me)) g.void = true;   // derrota anulada: se muestra, no cuenta (las victorias anuladas sí cuentan)
     store.games.unshift(g); fetched.push(g);
@@ -628,7 +633,9 @@ async function updatePlayerStats(puuid, entry, rid){
         if (!pend) store.lpGames.unshift({ win: list[0].win, delta: 0, end: list[0].end, pending: true, pendAt: Date.now() });
         // 10 min (antes 3): Riot a veces tarda más en mover el LP y una derrota normal quedaba como 'mitigada' (0 LP)
         else if (pend.pendAt && (Date.now() - pend.pendAt) > 10 * 60 * 1000) { pend.delta = 0; delete pend.pending; pend.zeroAt = Date.now();
-          if (!pend.win) markNoLp(puuid, pend.end, true); }   // derrota en 0 LP = mitigada: deja de contar en estadísticas
+          // Si ya estaba en 0 LP y ningún compañero quedó AFK, no es mitigada: Riot no tenía LP que quitar. Cuenta como derrota.
+          if (!pend.win && entry.leaguePoints === 0 && !(store.games.find(g => g.end === pend.end) || {}).afkMate) pend.floor = true;
+          else if (!pend.win) markNoLp(puuid, pend.end, true); }   // derrota en 0 LP = mitigada: deja de contar en estadísticas
       } else if (N === 1) {
         // Una sola partida con el LP ya movido → atribución directa (caso normal, ±LP exacto).
         if (pend) { pend.delta = net; delete pend.pending; }
@@ -678,7 +685,7 @@ async function updatePlayerStats(puuid, entry, rid){
   const counted = store.games.filter(g => !g.void);
   // Forma (sparkline) y rachas: sin remakes — no son victoria ni derrota (no mueven LP), antes contaban como derrota.
   // derrotas mitigadas: con flag de Riot (noLp) o confirmadas en 0 LP
-  const zeroLoss = new Set(store.lpGames.filter(g => !g.win && g.delta === 0 && !g.pending && !g.remake).map(g => g.end));
+  const zeroLoss = new Set(store.lpGames.filter(g => !g.win && g.delta === 0 && !g.floor && !g.pending && !g.remake).map(g => g.end));
   const mitig = g => !g.win && (g.noLp || zeroLoss.has(g.end));
   const played = counted.filter(g => !g.remake && !mitig(g));
   const form = played.slice(0, 20).reverse().map(g => g.win);   // últimas 20, viejas→nuevas (para sparkline/racha)

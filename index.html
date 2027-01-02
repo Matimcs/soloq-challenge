@@ -1936,10 +1936,10 @@ function renderHist(c, data){
     const trinket = h.trinket ? `<img class="m-it trk" src="${itemUrl(h.trinket)}" onerror="this.style.visibility='hidden'">` : '<span class="m-it e trk"></span>';
     const aegis = h.aegis ? `<img class="m-aegis" src="overlay/assets/aegis.svg" title="Aegis" onerror="this.style.display='none'">` : '';
     // Gris: remake, o derrota mitigada (Riot no restó LP: se registró 0 LP o terminó por conducta disruptiva)
-    const mit = !!h.remake || (!h.win && (h.noLp || h.lp === 0 || Object.is(h.lp, -0)));   // remake primero: Riot marca 'victoria' al equipo que no pidió el remake
+    const mit = !!h.remake || (!h.win && (h.noLp || (h.lp === 0 && !h.floor)));   // remake primero: Riot marca 'victoria' al equipo que no pidió el remake
     const lp = h.refunded ? `<span class="m-lp" title="Riot devolvió el LP (sancionó a un compañero por conducta disruptiva): no cuenta como derrota">${h.refunded} → 0 LP</span>`
       : mit ? `<span class="m-lp" title="Derrota mitigada: Riot no restó LP (compañero AFK o disruptivo)">0 LP</span>`
-      : (h.lp != null) ? `<span class="m-lp ${h.win?'up':'dn'}">${h.lp>0?'+':''}${h.lp} LP</span>` : '<span class="m-lp"></span>';
+      : (h.lp != null) ? `<span class="m-lp ${h.win?'up':'dn'}"${h.floor ? ' title="Quedó en 0 LP: Riot no puede restar más"' : ''}>${h.lp>0?'+':''}${h.lp} LP</span>` : '<span class="m-lp"></span>';
     const opp = h.oppChampion ? `<img class="m-champ" src="${champImg(h.oppChampion)}" onerror="this.style.visibility='hidden'">` : '<span class="m-champ e"></span>';
     return `<div class="m-row ${h.remake ? 'loss' : h.win ? 'win' : 'loss'}${mit?' mit':''}">
       <div class="m-head" data-mid="${h.matchId||''}">

@@ -1043,7 +1043,7 @@ app.get('/api/player/:riotid', wrap(async (req,res) => {
           if (g && g.refunded && !h.win){ h.refunded = g.refunded; h.noLp = true; h.lp = 0; return; }   // LP devuelto por Riot
           if (h.noLp || h.remake){ h.lp = 0; return; }   // derrota sin LP o remake: 0 exacto, lo dice Riot
           if (g && ((h.win && g.delta >= 0) || (!h.win && g.delta <= 0))){
-            h.lp = g.delta; h.aegis = g.delta > 0 && med > 0 && g.delta >= 1.8*med;
+            h.lp = g.delta; if (g.floor) h.floor = true; h.aegis = g.delta > 0 && med > 0 && g.delta >= 1.8*med;
           }
         });
       }
@@ -2670,7 +2670,7 @@ app.get('/api/encounters', orgOnly, wrap(async (req, res) => {
   const byMatch = {};
   for (const r of rows) (byMatch[r.match_id] = byMatch[r.match_id] || []).push(r);
   // derrotas con 0 LP registrado (compañero AFK, etc.): también son 'Derrota mitigada', igual que en el historial
-  const zeroLp = new Set(); try { const blob = await matchesBlob(); for (const pu in (blob || {})) for (const g of (blob[pu].lpGames || [])) if (g.end && g.delta === 0 && !g.pending && !g.est && !g.remake) zeroLp.add(pu + '|' + g.end); } catch {}
+  const zeroLp = new Set(); try { const blob = await matchesBlob(); for (const pu in (blob || {})) for (const g of (blob[pu].lpGames || [])) if (g.end && g.delta === 0 && !g.floor && !g.pending && !g.est && !g.remake) zeroLp.add(pu + '|' + g.end); } catch {}
   const encounters = Object.entries(byMatch).map(([id, ps]) => {
     const ownerCount = {}; ps.forEach(p => { const o = ownerOf(p.rid); ownerCount[o] = (ownerCount[o] || 0) + 1; });
     return { id, end: Math.max(...ps.map(p => Number(p.gend) || 0)), voided: ps.some(p => p.voided),
