@@ -158,6 +158,7 @@ async function init(){
     ALTER TABLE match_participants ADD COLUMN IF NOT EXISTS no_lp       BOOLEAN DEFAULT false;
     -- partida ANULADA (terminada por conducta disruptiva): se muestra, pero no cuenta en estadísticas
     ALTER TABLE match_participants ADD COLUMN IF NOT EXISTS voided      BOOLEAN DEFAULT false;
+    ALTER TABLE match_participants ADD COLUMN IF NOT EXISTS afk_loss    BOOLEAN DEFAULT false;   -- remake por AFK propio: cuenta como derrota
     -- fase de líneas (vienen de 'challenges' del match-v5): CS al min 10, ventaja máx. de CS y de nivel
     -- sobre el rival directo, solo kills y placas. Para la pestaña Análisis.
     ALTER TABLE match_participants ADD COLUMN IF NOT EXISTS cs10        REAL;

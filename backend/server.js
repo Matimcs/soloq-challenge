@@ -969,6 +969,8 @@ const secOf = p => (p && p.perks && p.perks.styles && p.perks.styles[1] && p.per
 // ("IGNB surrender"). El equipo que rinde no pierde LP, salvo el causante.
 // Derrota sin LP SEGURA: Riot terminó la partida por conducta disruptiva de un compañero. (Con un compañero AFK
 // Riot a veces mitiga y a veces no — no se puede saber por la API —, así que eso solo se marca como "compañero AFK".)
+// Remake provocado por la propia cuenta (quedó AFK): Riot le resta LP y es una derrota; para el resto es un remake sin efecto.
+const isAfkLoss = (p, dur) => !p.win && !!p.wasAfk && (dur > 0 && dur < 300 || !!p.gameEndedInEarlySurrender);
 // Quien quedó AFK, causó el término de la partida o iba de premade con el causante no tiene protección de LP: su derrota cuenta.
 const atFault = p => !!(p.wasAfk || p.causedGameEndFromIGNBSurrender || p.wasPremadeWithIGNBGameEndCauser);
 const noLpLoss = p => !p.win && !!p.teamIGNBSurrendered && !atFault(p);
@@ -982,7 +984,8 @@ function buildHistoryRow(m, puuid){
   const dur = m.info.gameDuration || 0;
   return {
     matchId: m.metadata && m.metadata.matchId, queueId: m.info.queueId,
-    remake: !!me.gameEndedInEarlySurrender || ((m.info.gameDuration || 0) > 0 && (m.info.gameDuration || 0) < 300),   // remake: no cuenta ni resta LP
+    afk: !me.win && !!me.wasAfk,
+    remake: !isAfkLoss(me, m.info.gameDuration || 0) && (!!me.gameEndedInEarlySurrender || ((m.info.gameDuration || 0) > 0 && (m.info.gameDuration || 0) < 300)),   // remake: no cuenta ni resta LP
     win: !!me.win, noLp: noLpLoss(me), afkMate: !me.win && !me.wasAfk && P.some(x => x.teamId === me.teamId && x.puuid !== me.puuid && x.wasAfk), voided: !!me.gameEndedInIGNBSurrender && !me.win && !atFault(me), champion: me.championName, position: me.teamPosition || '',
     k: me.kills||0, d: me.deaths||0, a: me.assists||0,
     kda: ((me.kills||0)+(me.assists||0)) / Math.max(1, me.deaths||0),
@@ -2567,9 +2570,9 @@ app.get('/api/stats', wrap(async (req, res) => {
   // Partidas guardadas por cuenta (win/loss). Riot NO da el LP histórico, así que la curva se
   // reconstruye desde aquí: LP exacto donde el runner lo capturó (lpGames), estimado por V/D si no.
   const gamesByPuuid = {};
-  for (const g of await q("SELECT puuid, game_end, win, coalesce(no_lp,false) no_lp, coalesce(voided,false) voided, coalesce(duration,0) dur FROM match_participants WHERE is_tournament=true AND coalesce(puuid,'')<>'' AND game_end IS NOT NULL ORDER BY game_end ASC"))
+  for (const g of await q("SELECT puuid, game_end, win, coalesce(no_lp,false) no_lp, coalesce(voided,false) voided, coalesce(afk_loss,false) afk, coalesce(duration,0) dur FROM match_participants WHERE is_tournament=true AND coalesce(puuid,'')<>'' AND game_end IS NOT NULL ORDER BY game_end ASC"))
     // remakes (< 5 min) y derrotas anuladas no mueven LP
-    (gamesByPuuid[g.puuid] = gamesByPuuid[g.puuid] || []).push({ t: Number(g.game_end), win: !!g.win, noLp: !!g.no_lp || !!g.voided || (+g.dur > 0 && +g.dur < 300) });
+    (gamesByPuuid[g.puuid] = gamesByPuuid[g.puuid] || []).push({ t: Number(g.game_end), win: !!g.win, noLp: !!g.no_lp || !!g.voided || (!g.afk && +g.dur > 0 && +g.dur < 300) });
   const dayAcc = {}, series = [];
   const peakByRid = {}; try { for (const r of await q('SELECT lower(rid) rid, peak_abs FROM peak_lp')) peakByRid[r.rid] = +r.peak_abs; } catch {}   // tope de la curva
   const dayKey = t => new Date((t || 0) - 4 * 3600 * 1000).toISOString().slice(0, 10);  // día en Chile (UTC-4 aprox)
@@ -5151,7 +5154,7 @@ app.get('/api/records', wrap(async (req, res) => {
   // Desde match_participants (NO mp_stats): mp_stats saca las partidas de support fuera de rol, y eso hacía saltarse derrotas y
   // unir victorias separadas (racha de 10 inexistente). Remakes (<5 min), anuladas y derrotas mitigadas no cuentan ni cortan.
   const gs = await q(`SELECT puuid, win, game_end FROM match_participants WHERE is_tournament=true AND coalesce(puuid,'')<>'' AND game_end IS NOT NULL
-    AND NOT coalesce(voided,false) AND coalesce(duration,0) >= 300 AND NOT (coalesce(no_lp,false) AND NOT coalesce(win,false)) ORDER BY puuid, game_end ASC`);
+    AND NOT coalesce(voided,false) AND (coalesce(duration,0) >= 300 OR coalesce(afk_loss,false)) AND NOT (coalesce(no_lp,false) AND NOT coalesce(win,false)) ORDER BY puuid, game_end ASC`);
   const byP = {}; gs.forEach(r => (byP[r.puuid] = byP[r.puuid] || []).push({ w: !!r.win, t: Number(r.game_end) || 0 }));
   const wmax = {}, lmax = {};
   for (const puuid in byP){ let cw=0, cl=0, mw=0, ml=0, mwT=0, mlT=0;

@@ -96,6 +96,7 @@ async function initDB(){
       PRIMARY KEY (match_id, puuid)
     )`);
     console.log('✔ DB conectada (match_participants)');
+    try { (await pgPool.query("SELECT match_id || '|' || puuid AS k FROM match_participants WHERE afk_loss AND is_tournament")).rows.forEach(r => AFK_IDS.add(r.k)); } catch {}
     try { (await pgPool.query("SELECT match_id || '|' || puuid AS k FROM match_participants WHERE voided")).rows.forEach(r => VOID_IDS.add(r.k)); } catch {}
   } catch (e) { console.error('DB match_participants:', e.message); pgPool = null; }
 }
@@ -112,6 +113,10 @@ function laneStats(p){
   const jg = String(p.teamPosition || p.individualPosition || '').toUpperCase() === 'JUNGLE';
   return [num(jg ? c.jungleCsBefore10Minutes : c.laneMinionsFirst10Minutes), num(c.maxCsAdvantageOnLaneOpponent), num(c.maxLevelLeadLaneOpponent), int(c.soloKills), int(c.turretPlatesTaken)];
 }
+// Remake provocado por la propia cuenta (quedó AFK): Riot le resta LP y es una derrota; para el resto es un remake sin efecto.
+const isAfkLoss = (p, dur) => !p.win && !!p.wasAfk && (dur > 0 && dur < 300 || !!p.gameEndedInEarlySurrender);
+const AFK_LP = { 1798698485532: -17 };   // Yutsero 31-dic, Galio: tenía 17 LP y quedó en 0 sin jugar otra
+const AFK_IDS = new Set();    // "matchId|puuid" de los remakes por AFK propio ya guardados
 const VOID_IDS = new Set();   // "matchId|puuid" de las derrotas anuladas ya guardadas (se carga de la DB al iniciar)
 // Partida ANULADA (Riot la termina por conducta disruptiva): el que pierde no pierde LP → no cuenta;
 // el que gana SÍ gana LP → cuenta como victoria normal.
@@ -129,16 +134,16 @@ async function saveParticipants(matchId, info){
       p.teamId || 0, !!p.win, p.kills || 0, p.deaths || 0, p.assists || 0,
       riotid ? TOURNAMENT_SET.has(riotid.toLowerCase()) : false, end,
       cs, p.goldEarned || 0, p.totalDamageDealtToChampions || 0, p.visionScore || 0,
-      p.pentaKills || 0, !!p.firstBloodKill, p.champLevel || 0, dur, noLpLoss(p), isVoidLoss(p),
+      p.pentaKills || 0, !!p.firstBloodKill, p.champLevel || 0, dur, noLpLoss(p), isVoidLoss(p), isAfkLoss(p, dur),
       ...laneStats(p)];
   }).filter(r => r[1]);   // requiere puuid
   if (!rows.length) return;
-  const cols = 28;
+  const cols = 29;
   const values = rows.map((_, i) => '(' + Array.from({length:cols}, (_,j) => `$${i*cols+j+1}`).join(',') + ')').join(',');
   const flat = rows.flat();
   try {
     await pgPool.query(
-      `INSERT INTO match_participants (match_id,puuid,riotid,name,champion,position,team_id,win,kills,deaths,assists,is_tournament,game_end,cs,gold,damage,vision,penta,first_blood,champ_level,duration,no_lp,voided,cs10,cs_adv,lvl_lead,solo_kills,plates)
+      `INSERT INTO match_participants (match_id,puuid,riotid,name,champion,position,team_id,win,kills,deaths,assists,is_tournament,game_end,cs,gold,damage,vision,penta,first_blood,champ_level,duration,no_lp,voided,afk_loss,cs10,cs_adv,lvl_lead,solo_kills,plates)
        VALUES ${values} ON CONFLICT (match_id,puuid) DO NOTHING`, flat);
   } catch (e) { /* no romper el runner por un fallo de escritura */ }
 }
@@ -478,7 +483,7 @@ function absLP(e){
 const avg    = a => a.length ? a.reduce((s,x)=>s+x,0)/a.length : null;
 // Lo que la cuenta pierde de verdad por derrota (recientes primero). No sirve una derrota que la dejó en 0 LP: Riot no baja de ahí
 // y resta solo lo que quedaba (Yutsero con 4 LP: −4). Las anteriores a la marca `floor` se reconocen por ser < mitad de lo típico.
-const realLosses = gs => { const l = gs.filter(g => g.delta < 0 && !g.floor).map(g => -g.delta), t = median(l.slice(0, 15)); return l.filter(d => d >= 0.5 * t); };
+const realLosses = gs => { const l = gs.filter(g => g.delta < 0 && !g.floor && !g.afk).map(g => -g.delta), t = median(l.slice(0, 15)); return l.filter(d => d >= 0.5 * t); };
 const median = a => { if(!a.length) return null; const s=[...a].sort((x,y)=>x-y); const m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
 
 // Sesión = racha de partidas sin un hueco >= 5h entre una y otra.
@@ -569,8 +574,9 @@ async function updatePlayerStats(puuid, entry, rid){
     // Remake: partida abortada temprano (early surrender / alguien no cargó). No otorga LP (±0).
     // Se detecta por duración corta (< 5 min) o por el flag de Riot en el participante.
     const dur = m.info.gameDuration || 0;
-    const remake = dur > 0 && dur < 300 || !!me.gameEndedInEarlySurrender;
+    const afkLoss = isAfkLoss(me, dur), remake = !afkLoss && (dur > 0 && dur < 300 || !!me.gameEndedInEarlySurrender);
     const g = { id, win: !!me.win, champ: me.championName, end: m.info.gameEndTimestamp || 0, pos: me.teamPosition || me.individualPosition || '', remake };
+    if (afkLoss) g.afkLoss = true;
     if (!me.win && atFault(me)) g.atFault = true;
     else if (!me.win && m.info.participants.some(p => p.teamId === me.teamId && p.puuid !== puuid && p.wasAfk)) g.afkMate = true;
     if (noLpLoss(me)) g.noLp = true;   // derrota sin LP (terminada por conducta disruptiva)
@@ -687,6 +693,11 @@ async function updatePlayerStats(puuid, entry, rid){
   // Métricas para el frontend. Las partidas ANULADAS (terminadas por conducta disruptiva) no cuentan:
   // también se marcan las ya guardadas antes de que existiera el flag (VOID_IDS viene de la DB).
   store.games.forEach(g => { if (g.win) delete g.void; else if (VOID_IDS.has(g.id + '|' + puuid)) g.void = true; });
+  // Remakes por AFK propio guardados antes de esta regla: pasan a derrota; su LP no se registró (queda desconocido, no 0).
+  for (const g of store.games){ if (!AFK_IDS.has(g.id + '|' + puuid) || g.afkLoss) continue; g.afkLoss = g.atFault = true; g.remake = false;
+    const x = store.lpGames.find(y => y.remake && y.end === g.end); if (!x) continue;
+    if (AFK_LP[g.end]){ x.delta = AFK_LP[g.end]; x.floor = true; delete x.remake; } else store.lpGames.splice(store.lpGames.indexOf(x), 1); }
+  for (const g of store.games) if (g.atFault){ const x = store.lpGames.find(y => y.end === g.end); if (x) x.afk = true; }   // trae castigo de LP: no es lo que pierde normalmente
   const counted = store.games.filter(g => !g.void);
   // Forma (sparkline) y rachas: sin remakes — no son victoria ni derrota (no mueven LP), antes contaban como derrota.
   // derrotas mitigadas: con flag de Riot (noLp) o confirmadas en 0 LP
@@ -957,7 +968,7 @@ function rankText(entry) {
   for (const [puuid, store] of Object.entries(matchStore)){
     const t = trackedByPuuid.get(puuid); if (!t) continue;
     for (const g of (store.games || [])){
-      if (!g.id || g.remake) continue;   // remakes: la página de Encuentros no las muestra (dejaban el contador pegado en 1)
+      if (!g.id || g.remake || g.afkLoss) continue;   // remakes: la página de Encuentros no las muestra (dejaban el contador pegado en 1)
       (byMatch[g.id] = byMatch[g.id] || []).push({ nm:t.nm, rid:t.rid, win:!!g.win, champ:g.champ || null, end:g.end || 0 });
     }
   }
@@ -968,7 +979,7 @@ function rankText(entry) {
     if (uniq.length >= 2) encounterStore[id] = { id, end: Math.max(...uniq.map(p=>p.end||0)), players: uniq };
   }
   // remakes que ya estaban guardadas en el historial de encuentros: se sacan (la página no las muestra)
-  for (const st of Object.values(matchStore)) for (const g of (st.games || [])) if (g.remake && g.id) delete encounterStore[g.id];
+  for (const st of Object.values(matchStore)) for (const g of (st.games || [])) if ((g.remake || g.afkLoss) && g.id) delete encounterStore[g.id];
   const encList = Object.values(encounterStore).sort((a,b)=>(b.end||0)-(a.end||0)).slice(0, 60);
   for (const k in encounterStore) delete encounterStore[k];
   encList.forEach(e => { encounterStore[e.id] = e; });
