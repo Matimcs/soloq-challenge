@@ -103,7 +103,9 @@ async function initDB(){
 // ("IGNB surrender" de Riot). El equipo que rinde no pierde LP, salvo el causante.
 // Derrota sin LP SEGURA: Riot terminó la partida por conducta disruptiva de un compañero. (Con un compañero AFK
 // Riot a veces mitiga y a veces no — no se puede saber por la API —, así que eso solo se marca como "compañero AFK".)
-const noLpLoss = p => !p.win && !!p.teamIGNBSurrendered && !p.causedGameEndFromIGNBSurrender;
+// Quien quedó AFK, causó el término de la partida o iba de premade con el causante no tiene protección de LP: su derrota cuenta.
+const atFault = p => !!(p.wasAfk || p.causedGameEndFromIGNBSurrender || p.wasPremadeWithIGNBGameEndCauser);
+const noLpLoss = p => !p.win && !!p.teamIGNBSurrendered && !atFault(p);
 // Fase de líneas desde 'challenges' de Riot: [CS al min 10, ventaja máx. de CS, ventaja máx. de nivel, solo kills, placas].
 function laneStats(p){
   const c = p.challenges || {}, num = v => (typeof v === 'number' && isFinite(v)) ? v : null, int = v => num(v) == null ? null : Math.round(v);
@@ -113,7 +115,7 @@ function laneStats(p){
 const VOID_IDS = new Set();   // "matchId|puuid" de las derrotas anuladas ya guardadas (se carga de la DB al iniciar)
 // Partida ANULADA (Riot la termina por conducta disruptiva): el que pierde no pierde LP → no cuenta;
 // el que gana SÍ gana LP → cuenta como victoria normal.
-const isVoidLoss = p => !!p.gameEndedInIGNBSurrender && !p.win;
+const isVoidLoss = p => !!p.gameEndedInIGNBSurrender && !p.win && !atFault(p);
 async function saveParticipants(matchId, info){
   if (!pgPool || !info || !Array.isArray(info.participants)) return;
   const end = info.gameEndTimestamp || 0;
@@ -569,7 +571,8 @@ async function updatePlayerStats(puuid, entry, rid){
     const dur = m.info.gameDuration || 0;
     const remake = dur > 0 && dur < 300 || !!me.gameEndedInEarlySurrender;
     const g = { id, win: !!me.win, champ: me.championName, end: m.info.gameEndTimestamp || 0, pos: me.teamPosition || me.individualPosition || '', remake };
-    if (!me.win && !me.wasAfk && m.info.participants.some(p => p.teamId === me.teamId && p.puuid !== puuid && p.wasAfk)) g.afkMate = true;
+    if (!me.win && atFault(me)) g.atFault = true;
+    else if (!me.win && m.info.participants.some(p => p.teamId === me.teamId && p.puuid !== puuid && p.wasAfk)) g.afkMate = true;
     if (noLpLoss(me)) g.noLp = true;   // derrota sin LP (terminada por conducta disruptiva)
     if (isVoidLoss(me)) g.void = true;   // derrota anulada: se muestra, no cuenta (las victorias anuladas sí cuentan)
     store.games.unshift(g); fetched.push(g);
@@ -634,7 +637,9 @@ async function updatePlayerStats(puuid, entry, rid){
         // 10 min (antes 3): Riot a veces tarda más en mover el LP y una derrota normal quedaba como 'mitigada' (0 LP)
         else if (pend.pendAt && (Date.now() - pend.pendAt) > 10 * 60 * 1000) { pend.delta = 0; delete pend.pending; pend.zeroAt = Date.now();
           // Si ya estaba en 0 LP y ningún compañero quedó AFK, no es mitigada: Riot no tenía LP que quitar. Cuenta como derrota.
-          if (!pend.win && entry.leaguePoints === 0 && !(store.games.find(g => g.end === pend.end) || {}).afkMate) pend.floor = true;
+          // Tampoco si el AFK (o quien arruinó la partida) fue la propia cuenta.
+          const pg = store.games.find(g => g.end === pend.end) || {};
+          if (!pend.win && (pg.atFault || (entry.leaguePoints === 0 && !pg.afkMate))) pend.floor = true;
           else if (!pend.win) markNoLp(puuid, pend.end, true); }   // derrota en 0 LP = mitigada: deja de contar en estadísticas
       } else if (N === 1) {
         // Una sola partida con el LP ya movido → atribución directa (caso normal, ±LP exacto).

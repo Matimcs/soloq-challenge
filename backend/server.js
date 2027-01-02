@@ -969,7 +969,9 @@ const secOf = p => (p && p.perks && p.perks.styles && p.perks.styles[1] && p.per
 // ("IGNB surrender"). El equipo que rinde no pierde LP, salvo el causante.
 // Derrota sin LP SEGURA: Riot terminó la partida por conducta disruptiva de un compañero. (Con un compañero AFK
 // Riot a veces mitiga y a veces no — no se puede saber por la API —, así que eso solo se marca como "compañero AFK".)
-const noLpLoss = p => !p.win && !!p.teamIGNBSurrendered && !p.causedGameEndFromIGNBSurrender;
+// Quien quedó AFK, causó el término de la partida o iba de premade con el causante no tiene protección de LP: su derrota cuenta.
+const atFault = p => !!(p.wasAfk || p.causedGameEndFromIGNBSurrender || p.wasPremadeWithIGNBGameEndCauser);
+const noLpLoss = p => !p.win && !!p.teamIGNBSurrendered && !atFault(p);
 function buildHistoryRow(m, puuid){
   if (!m || !m.info) return null;
   const P = m.info.participants || [];
@@ -981,7 +983,7 @@ function buildHistoryRow(m, puuid){
   return {
     matchId: m.metadata && m.metadata.matchId, queueId: m.info.queueId,
     remake: !!me.gameEndedInEarlySurrender || ((m.info.gameDuration || 0) > 0 && (m.info.gameDuration || 0) < 300),   // remake: no cuenta ni resta LP
-    win: !!me.win, noLp: noLpLoss(me), afkMate: !me.win && !me.wasAfk && P.some(x => x.teamId === me.teamId && x.puuid !== me.puuid && x.wasAfk), voided: !!me.gameEndedInIGNBSurrender && !me.win, champion: me.championName, position: me.teamPosition || '',
+    win: !!me.win, noLp: noLpLoss(me), afkMate: !me.win && !me.wasAfk && P.some(x => x.teamId === me.teamId && x.puuid !== me.puuid && x.wasAfk), voided: !!me.gameEndedInIGNBSurrender && !me.win && !atFault(me), champion: me.championName, position: me.teamPosition || '',
     k: me.kills||0, d: me.deaths||0, a: me.assists||0,
     kda: ((me.kills||0)+(me.assists||0)) / Math.max(1, me.deaths||0),
     kp: teamKills ? Math.round(((me.kills||0)+(me.assists||0))/teamKills*100) : 0,
