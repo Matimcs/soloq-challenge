@@ -222,7 +222,7 @@ for (const pu of Object.keys(matchStore)){ const st = matchStore[pu]; if (!st ||
   for (const g of st.lpGames) if (g && !g.win && !g.refunded && g.delta < 0 && REFUND_FIX.has(+g.end)) { g.refunded = g.delta; g.delta = 0; }
   for (const g of (st.games || [])) if (g && REFUND_FIX.has(+g.end)) g.refunded = true; }
 // Derrotas jugadas estando ya en 0 LP que habían quedado como mitigadas: son derrotas normales (Riot no tenía LP que quitar).
-const FLOOR_FIX = new Set([1798690557843]);   // Yutsero 31-dic, Janna
+const FLOOR_FIX = new Set([1798690557843, 1798667962231]);   // Yutsero: Janna y Camille (en esta el AFK fue Yutsero)
 for (const pu of Object.keys(matchStore)){ const st = matchStore[pu]; if (!st || !Array.isArray(st.lpGames)) continue;
   for (const g of st.lpGames) if (g && !g.win && g.delta === 0 && !g.remake && FLOOR_FIX.has(+g.end)) { g.floor = true; delete g.zeroAt; } }
 const encounterStore = loadJSON(ENC_FILE, {}); // matchId -> { id, end, players:[{nm,rid,win,champ}] }
