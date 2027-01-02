@@ -1232,7 +1232,7 @@ function rowHTML(p, extraCls='', extraAttr=''){
       <td>${p._peakView ? peakEl(p) : eloEl(p)}</td>
       <td><div class="vd"><div class="wr ${wrClass(wr)}">${wr}%</div><div class="rec">${esc(p.w)}V · ${esc(p.l)}D</div></div></td>
       <td>${sparkline(p.form, p.formLp)}</td>
-      <td>${p.up==null ? '<span class="streak n">–</span>' : `<div class="dlp ${(p.up===p.down && p.up>0)?'even':''}"><span class="u">▲${esc(p.up)}</span><span class="d">▼${esc(p.down)}</span></div>`}</td>
+      <td>${p.up==null ? '<span class="streak n">–</span>' : `<div class="dlp ${(p.up===p.down && p.up>0)?'even':''}"><span class="u">▲${esc(p.up)}</span><span class="d">▼${esc(p.down ?? '–')}</span></div>`}</td>
       <td>${aegisEl(p.aegis)}</td>
       <td><a class="opgg" href="${opggUrl(p.rid)}" target="_blank" rel="noopener">OP.GG</a></td>
     </tr>`;
@@ -1836,7 +1836,7 @@ function renderDetail(root, rid, data){
       <div class="pd-elo">${crest}<div><div class="pd-lp">${prof.lp!=null?esc(prof.lp)+' LP':'—'}</div><div class="pd-tier">${esc(tierTxt)}</div></div></div>
       <div class="pd-wr"><div class="pd-wrbar"><span style="width:${wr}%"></span></div><div class="pd-wrtxt"><b class="${wr>=50?'good':'bad'}">${wr}%</b> ${esc(prof.w||0)}V · ${esc(prof.l||0)}D</div></div>
       <div class="pd-mini">${sparkline(prof.form, prof.formLp)}</div>
-      <div class="pd-mini">${prof.up==null?'':`<span class="dlp"><span class="u">▲${prof.up}</span> <span class="d">▼${prof.down}</span></span>`}</div>
+      <div class="pd-mini">${prof.up==null?'':`<span class="dlp"><span class="u">▲${prof.up}</span> <span class="d">▼${prof.down ?? '–'}</span></span>`}</div>
       <div class="pd-mini">${prof.aegis?aegisEl(prof.aegis):''}</div>
       <div class="pd-actions">
         <a class="pd-opgg" href="${opggUrl(rid)}" target="_blank" rel="noopener">OP.GG</a>

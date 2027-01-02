@@ -470,6 +470,9 @@ function absLP(e){
   return (TIER_IDX[e.tier] ?? 0) * 400 + (DIV_OFF[e.rank] || 0) + e.leaguePoints;
 }
 const avg    = a => a.length ? a.reduce((s,x)=>s+x,0)/a.length : null;
+// Lo que la cuenta pierde de verdad por derrota (recientes primero). No sirve una derrota que la dejó en 0 LP: Riot no baja de ahí
+// y resta solo lo que quedaba (Yutsero con 4 LP: −4). Las anteriores a la marca `floor` se reconocen por ser < mitad de lo típico.
+const realLosses = gs => { const l = gs.filter(g => g.delta < 0 && !g.floor).map(g => -g.delta), t = median(l.slice(0, 15)); return l.filter(d => d >= 0.5 * t); };
 const median = a => { if(!a.length) return null; const s=[...a].sort((x,y)=>x-y); const m=s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
 
 // Sesión = racha de partidas sin un hueco >= 5h entre una y otra.
@@ -513,7 +516,7 @@ function typicalWin(ds){
 function splitLp(store, list, net){
   const real = store.lpGames.filter(g => !g.est && !g.remake);
   const magW = typicalWin(real.filter(g => g.delta > 0).map(g => g.delta).slice(0, 15)) || 20;
-  const magL = median(real.filter(g => g.delta < 0).map(g => -g.delta).slice(0, 15)) || magW;
+  const magL = median(realLosses(real).slice(0, 15)) || magW;
   const est = list.map(g => g.remake ? 0 : (g.win ? magW : -magL));
   const resid = net - est.reduce((a, b) => a + b, 0);
   const wins = list.map((g, i) => (!g.remake && g.win) ? i : -1).filter(i => i >= 0);
@@ -630,6 +633,7 @@ async function updatePlayerStats(puuid, entry, rid){
         // Una sola partida con el LP ya movido → atribución directa (caso normal, ±LP exacto).
         if (pend) { pend.delta = net; delete pend.pending; }
         else store.lpGames.unshift({ win: list[0].win, delta: net, end: list[0].end });
+        if (!list[0].win && net < 0 && entry.leaguePoints === 0) store.lpGames[0].floor = true;   // cortada en 0 LP
         countAegis(net);
       } else {
         // VARIAS partidas en un ciclo: no se puede separar el LP exacto de cada una. Los remakes van
@@ -657,7 +661,7 @@ async function updatePlayerStats(puuid, entry, rid){
       // una partida que se dio por 0 LP y el LP se movió después en el sentido esperado (pérdida tras derrota, subida tras
       // victoria): era LP que Riot sumó tarde → se le asigna a esa partida en vez de dejarla como 'mitigada'.
       if (top && top.zeroAt && !top.remake && Date.now() - top.zeroAt < 30 * 60 * 1000 && ((top.win && net > 0) || (!top.win && net < 0))){
-        top.delta = net; delete top.zeroAt; if (top.win) countAegis(net); else markNoLp(puuid, top.end, false);
+        top.delta = net; delete top.zeroAt; if (top.win) countAegis(net); else { markNoLp(puuid, top.end, false); if (entry.leaguePoints === 0) top.floor = true; }
       } else if (top && top.batch && Date.now() - top.batch < 30 * 60 * 1000){
         const lote = store.lpGames.filter(g => g.batch === top.batch), full = lote.reduce((a, g) => a + (g.delta || 0), 0) + net;
         const { est } = splitLp(store, lote, full);
@@ -688,7 +692,7 @@ async function updatePlayerStats(puuid, entry, rid){
   let mainPos = null, mainN = 0;
   for (const k in posCount) if (posCount[k] > mainN){ mainN = posCount[k]; mainPos = k; }
   const winD  = store.lpGames.filter(g=>g.delta>0).map(g=>g.delta);   // recientes primero (unshift)
-  const lossD = store.lpGames.filter(g=>g.delta<0).map(g=>-g.delta);
+  const lossD = realLosses(store.lpGames);
   // LP típico = mediana de las últimas 15 victorias (robusta a los dobles).
   // Un aegis es una victoria de ≥1.8× ese típico (~el doble).
   const win15 = store.lpGames.filter(g=>g.delta>0 && !g.est).map(g=>g.delta).slice(0, 15);
